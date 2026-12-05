@@ -148,4 +148,49 @@ public class LevelsTests
     public void Rejects_bad_pan(string text) => Assert.False(Levels.TryParsePan(text, out _));
 
     private static (double, double) Round((double Left, double Right) g) => (Math.Round(g.Left, 9), Math.Round(g.Right, 9));
+
+    [Theory]
+    [InlineData(-18.93, 1, -18)]
+    [InlineData(-18.0001, 1, -17)] // readback slack
+    [InlineData(-17.9999, -1, -19)]
+    [InlineData(-18.93, -1, -19)]
+    [InlineData(-3, 6, 0)] // capped at max
+    [InlineData(-0.5, 1, 0)]
+    [InlineData(-60, -1, double.NegativeInfinity)]
+    [InlineData(double.NegativeInfinity, 1, -60)]
+    [InlineData(double.NegativeInfinity, -1, double.NegativeInfinity)]
+    [InlineData(3, 1, 3)] // above max: stays
+    [InlineData(3, -1, 2)] // above max: can come down
+    [InlineData(0, 1, 0)]
+    public void Step_db_snaps_and_limits(double current, double step, double expected) =>
+        Assert.Equal(expected, Levels.StepDb(current, step, max: 0), 6);
+
+    [Fact]
+    public void Step_db_with_boost_goes_to_max()
+    {
+        Assert.Equal(6, Levels.StepDb(5, 1, Levels.MaxDb), 6);
+        Assert.Equal(6, Levels.StepDb(6, 1, Levels.MaxDb), 6); // within slack of the max: stays
+    }
+
+    [Theory]
+    [InlineData(0, 10, 10)]
+    [InlineData(-25, 10, -20)]
+    [InlineData(-25, -10, -30)]
+    [InlineData(95, 10, 100)]
+    [InlineData(100, 10, 100)]
+    [InlineData(-100, -10, -100)]
+    [InlineData(19.98, 10, 30)] // 19.98 counts as 20 (slack)
+    public void Step_pan_snaps_and_clamps(double current, double step, double expected) =>
+        Assert.Equal(expected, Levels.StepPan(current, step), 6);
+
+    [Fact]
+    public void Fader_position_round_trips()
+    {
+        Assert.Equal(0, Levels.FaderPosition(double.NegativeInfinity));
+        Assert.Equal(0, Levels.FaderPosition(-80));
+        Assert.Equal(1, Levels.FaderPosition(Levels.MaxDb), 6);
+        Assert.Equal(-12, Levels.FaderDb(Levels.FaderPosition(-12), max: 0), 6);
+        Assert.Equal(0, Levels.FaderDb(1, max: 0)); // capped
+        Assert.True(double.IsNegativeInfinity(Levels.FaderDb(0, max: 0)));
+    }
 }

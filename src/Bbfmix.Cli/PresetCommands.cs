@@ -8,7 +8,7 @@ namespace Bbfmix.Cli;
 /// <summary><c>bbfmix preset …</c></summary>
 internal static class PresetCommands
 {
-    private static PresetStore Store => new(Cli.Paths.PresetsDir);
+    internal static PresetStore Store => new(Cli.Paths.PresetsDir);
 
     public static Command Build()
     {
@@ -59,7 +59,7 @@ internal static class PresetCommands
         var name = NameArgument();
         var description = new Option<string?>("--description") { Description = "A short note about the preset." };
         var force = new Option<bool>("--force") { Description = "Overwrite an existing preset." };
-        var command = new Command("save", "Save the current mixer as a preset. Output levels, and gains the kernel reports as 0, are not saved: the front panel controls them.")
+        var command = new Command("save", "Save the current mixer as a preset. Output levels, and gains the kernel reports as 0, are not captured: the front panel controls them. Saving over a preset keeps its output levels and gains.")
         {
             name, description, force,
         };
@@ -67,7 +67,7 @@ internal static class PresetCommands
         {
             var presetName = result.GetRequiredValue(name);
             var store = Store;
-            string? oldDescription = null;
+            Preset? previous = null;
             if (store.Exists(presetName))
             {
                 if (!result.GetValue(force))
@@ -75,11 +75,11 @@ internal static class PresetCommands
                     throw new UsageException($"Preset \"{presetName}\" exists already. Add --force to overwrite it.");
                 }
 
-                oldDescription = TryLoad(store, presetName)?.Description;
+                previous = TryLoad(store, presetName);
             }
 
             var status = Cli.SyncStatusOf(model.Backend);
-            var preset = Preset.Capture(model, Cli.PanLawOf(result), result.GetValue(description) ?? oldDescription);
+            var preset = Preset.Capture(model, Cli.PanLawOf(result), result.GetValue(description), previous);
             var path = store.Save(presetName, preset);
             Console.WriteLine($"Saved preset \"{presetName}\" to {path}.");
             if (status.State == SyncState.Unknown)

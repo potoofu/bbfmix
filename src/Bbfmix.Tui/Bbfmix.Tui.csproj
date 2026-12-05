@@ -1,6 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Terminal.Gui is added in M3, when the TUI is built. -->
+  <PropertyGroup>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Terminal.Gui" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\Bbfmix.Core\Bbfmix.Core.csproj" />

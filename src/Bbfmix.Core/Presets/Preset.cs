@@ -110,8 +110,30 @@ public sealed record Preset
     /// left out (bbfpromix leaves many routes at raw 1, −90 dB). Output levels are not captured.
     /// A gain is only captured when the kernel holds a non-zero value: 0 almost always means
     /// "never written since plug-in", while the real gain was set on the front panel.
+    /// <para>
+    /// When saving over a <paramref name="previous"/> preset, what it decided and the mixer can't
+    /// tell is kept: its description (unless a new one is given), its gains where the kernel
+    /// reports 0, and its output levels, updated where the kernel knows the level.
+    /// </para>
     /// </summary>
-    public static Preset Capture(BabyfaceModel model, PanLaw law, string? description = null)
+    public static Preset Capture(BabyfaceModel model, PanLaw law, string? description = null, Preset? previous = null)
+    {
+        var preset = Capture(model, law, description ?? previous?.Description);
+        if (previous is null)
+        {
+            return preset;
+        }
+
+        var inputs = preset.Inputs.ToDictionary(kv => kv.Key, kv =>
+            kv.Value.GainDb is null && previous.Inputs.TryGetValue(kv.Key, out var old) && old.GainDb is not null
+                ? kv.Value with { GainDb = old.GainDb }
+                : kv.Value);
+        var outputLevels = previous.OutputLevels.ToDictionary(kv => kv.Key, kv =>
+            model.IsOutputLevelUnknown(kv.Key) ? kv.Value : Math.Round(model.GetOutputLevelDb(kv.Key), 2));
+        return preset with { Inputs = inputs, OutputLevels = outputLevels };
+    }
+
+    private static Preset Capture(BabyfaceModel model, PanLaw law, string? description)
     {
         var mixes = new Dictionary<OutputPair, IReadOnlyDictionary<Source, Mix>>();
         foreach (var pair in Channels.AllPairs)

@@ -92,7 +92,7 @@ tests/
 ### Commands (planned)
 
 ```
-bbfmix                        start the TUI
+bbfmix [--allow-boost]       start the TUI
 bbfmix cards                  list sound cards
 bbfmix dump [--raw] [--all]   all controls, in dB or raw
 bbfmix get <control>
@@ -124,13 +124,13 @@ Every command takes `--card <id>` (default: first card named "Babyface Pro"),
     PH3/4          ████████████████████    0.0 dB   stereo
   ─────────────────────────────────────────────────────────────────────────────
   Gain XLR1 +32 dB   PAD off   48V on    │  Out PH3/4 ███████████░░░  -6.0 dB
-  ↑↓ select  ←→ level  ⇧←→ pan  m mute  s solo  g gain  p presets  r routing
+  ↑↓ select  ←→ level  ⇧←→ pan  m mute  s solo  [ ] gain  p presets  ? help
 ```
 
 - One tab per output pair. Unused channels can be hidden in config.
 - `*` after the preset name = unsaved changes.
 - Mouse: click a tab, click or scroll on a bar.
-- A routing screen (`r`) lists PipeWire virtual devices and the Babyface
+- A routing screen (M4) lists PipeWire virtual devices and the Babyface
   channels they use.
 
 ### Hotplug
@@ -205,11 +205,30 @@ was broken and the state was known. Only one replug has been tested.
 - [ ] Report the kernel bug upstream (or send a patch).
 
 ### M3: TUI
-- [ ] Output tabs, source rows with level bars and pan, input settings bar.
-- [ ] Keyboard controls as in the sketch; mouse click and scroll.
-- [ ] Live updates from change events.
-- [ ] Preset picker; unsaved-changes marker.
-- [ ] Hide unused channels.
+- [x] Output tabs, source rows with level bars and pan, input settings bar.
+- [x] Keyboard controls as in the sketch; mouse click and scroll.
+- [x] Live updates from change events. (Tested with the fake backend; not yet
+      watched on the real device.)
+- [x] Preset picker; unsaved-changes marker.
+- [x] Hide unused channels.
+- [ ] With the user: try it on the real device.
+
+How it is built: `MixerSession` (Core, unit tested) holds the state and every
+action; `MixerView` (Tui) is one hand-drawn view whose overlays (presets,
+prompts, help) are modes, so all keys go through one place. Choices made:
+- Every source is a mono row with level and pan, as in `dump`. No stereo rows:
+  the desktop mix uses PCM AN2 hard left and PCM PH4 hard right, which is not a
+  stereo pair.
+- Levels stop at 0 dB unless bbfmix is started with `--allow-boost`. Steps snap
+  to whole dB; from off, the first step up is −60 dB.
+- An unknown output level (the knob) starts at −40 dB when first changed, so
+  the first keypress can't make it loud.
+- 48V asks for confirmation. Mute remembers the level; solo is undone on quit.
+- `h` hides a channel in config.toml's `hidden`; output pairs can be hidden
+  there too (`adat34`, …).
+- Applying a preset from the TUI writes everything (`--resync`) when the state
+  is unknown. Saving over a preset keeps its output levels and the gains the
+  kernel can't see.
 
 ### M4: PipeWire profile
 - [ ] Profile section in `config.toml`: virtual sinks and sources, each mapped

@@ -4,6 +4,7 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageVersion Include="System.CommandLine" Version="3.0.0" />
+    <PackageVersion Include="Terminal.Gui" Version="2.6.0" />
     <PackageVersion Include="Tomlyn" Version="2.11.1" />
     <PackageVersion Include="coverlet.collector" Version="6.0.4" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />

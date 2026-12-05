@@ -126,6 +126,83 @@ public static class Levels
         }
     }
 
+    // Faders (the TUI's level bars and keys). A fader runs linearly in dB from FaderFloorDb to
+    // MaxDb; below the floor is off.
+
+    /// <summary>The quietest level a fader shows; one step down from here is off.</summary>
+    public const double FaderFloorDb = -60;
+
+    /// <summary>Readback slack: a level read back from raw values is within this of what was set.</summary>
+    private const double Slack = 0.05;
+
+    /// <summary>
+    /// The next level when stepping a fader by <paramref name="step"/> dB: snaps to multiples of the
+    /// step (−18.93 up by 1 is −18), comes up from off at <see cref="FaderFloorDb"/>, goes off below
+    /// it, and never goes above <paramref name="max"/> (a level already above it can only go down).
+    /// </summary>
+    public static double StepDb(double current, double step, double max)
+    {
+        if (step == 0 || double.IsNaN(current))
+        {
+            return current;
+        }
+
+        var size = Math.Abs(step);
+        if (step > 0)
+        {
+            if (double.IsNegativeInfinity(current))
+            {
+                return Math.Min(FaderFloorDb, max);
+            }
+
+            if (current >= max - Slack)
+            {
+                return current;
+            }
+
+            return Math.Min(Math.Floor((current + Slack) / size) * size + size, max);
+        }
+
+        if (double.IsNegativeInfinity(current))
+        {
+            return current;
+        }
+
+        var down = Math.Ceiling((current - Slack) / size) * size - size;
+        return down < FaderFloorDb - Slack ? double.NegativeInfinity : down;
+    }
+
+    /// <summary>The next pan when stepping by <paramref name="step"/>: snaps to multiples of the step, stays in −100..100.</summary>
+    public static double StepPan(double current, double step)
+    {
+        if (step == 0)
+        {
+            return current;
+        }
+
+        var size = Math.Abs(step);
+        var next = step > 0
+            ? Math.Floor((current + Slack) / size) * size + size
+            : Math.Ceiling((current - Slack) / size) * size - size;
+        return Math.Clamp(next, PanMin, PanMax);
+    }
+
+    /// <summary>Where a level sits on a fader, 0 (off or at the floor) .. 1 (+6 dB).</summary>
+    public static double FaderPosition(double db) =>
+        double.IsNegativeInfinity(db) ? 0 : Math.Clamp((db - FaderFloorDb) / (MaxDb - FaderFloorDb), 0, 1);
+
+    /// <summary>The level at a fader position (inverse of <see cref="FaderPosition"/>), rounded to 0.5 dB, capped at <paramref name="max"/>.</summary>
+    public static double FaderDb(double position, double max)
+    {
+        if (position <= 0)
+        {
+            return double.NegativeInfinity;
+        }
+
+        var db = FaderFloorDb + Math.Min(position, 1) * (MaxDb - FaderFloorDb);
+        return Math.Min(Math.Round(db * 2) / 2, max);
+    }
+
     /// <summary>"-12.0 dB", "+3.0 dB", "0.0 dB", "-inf dB".</summary>
     public static string FormatDb(double db)
     {

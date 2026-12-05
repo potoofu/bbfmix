@@ -5,6 +5,8 @@ using Bbfmix.Core.Commands;
 using Bbfmix.Core.Config;
 using Bbfmix.Core.Mixer;
 using Bbfmix.Core.Presets;
+using Bbfmix.Core.Session;
+using Bbfmix.Tui;
 
 namespace Bbfmix.Cli;
 
@@ -39,11 +41,9 @@ internal static class Cli
         root.Options.Add(_cardOption);
         root.Options.Add(_fakeOption);
         root.Options.Add(_panLawOption);
-        root.SetAction(_ =>
-        {
-            Console.WriteLine("The interactive mixer (TUI) is not built yet. Try \"bbfmix dump\" or \"bbfmix --help\".");
-            return 0;
-        });
+        var boost = new Option<bool>("--allow-boost") { Description = "Let the mixer set levels above 0 dB (up to +6 dB)." };
+        root.Options.Add(boost);
+        root.SetAction(result => RunTui(result, result.GetValue(boost)));
 
         root.Subcommands.Add(BuildCards());
         root.Subcommands.Add(BuildDump());
@@ -53,6 +53,38 @@ internal static class Cli
         root.Subcommands.Add(PresetCommands.Build());
         root.Subcommands.Add(HotplugCommand.Build());
         return root;
+    }
+
+    private static int RunTui(ParseResult result, bool allowBoost)
+    {
+        if (Console.IsInputRedirected || Console.IsOutputRedirected)
+        {
+            Console.Error.WriteLine("bbfmix: the interactive mixer needs a terminal. Try \"bbfmix dump\" or \"bbfmix --help\".");
+            return 2;
+        }
+
+        using var backend = TryOpen(result, out var exitCode);
+        if (backend is null)
+        {
+            return exitCode;
+        }
+
+        return Run(() =>
+        {
+            var model = new BabyfaceModel(backend);
+            using var session = new MixerSession(model, new SessionOptions
+            {
+                PanLaw = PanLawOf(result),
+                Presets = PresetCommands.Store,
+                SyncFile = SyncFileFor(backend),
+                ConfigFile = Paths.ConfigFile,
+                Config = LoadConfig(),
+                IsFake = IsFake(result),
+                AllowBoost = allowBoost,
+            });
+            backend.StartMonitoring();
+            TuiApp.Run(session);
+        });
     }
 
     private static Command BuildCards()
