@@ -16,6 +16,6 @@ pkgbase = bbfmix
 	options = !strip
 	options = !debug
 	source = bbfmix-0.1.1.tar.gz::https://github.com/potoofu/bbfmix/archive/refs/tags/v0.1.1.tar.gz
-	sha256sums = SKIP
+	sha256sums = 6534d7f42461247f79e21b4158ca7a57142788afda9ba42cbe0ad7266b2435e0
 
 pkgname = bbfmix
