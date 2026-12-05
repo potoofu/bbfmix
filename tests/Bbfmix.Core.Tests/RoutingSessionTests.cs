@@ -39,20 +39,37 @@ public sealed class RoutingSessionTests : IDisposable
             "alsa_input.usb-RME_Babyface_Pro__0000-00.pro-input-0",
         ];
 
+        public bool WirePlumber { get; set; } = true;
+
+        public List<string> Services { get; set; } = [.. PipeWireSetup.KnownServices];
+
         public int Restarts { get; private set; }
+
+        public List<string> Restarted { get; } = [];
 
         public int Pauses { get; private set; }
 
-        public List<int> Defaults { get; } = [];
+        public List<string> Defaults { get; } = [];
 
-        public void SetDefault(int nodeId) => Defaults.Add(nodeId);
+        public void SetDefault(bool isSink, string nodeName) => Defaults.Add($"{(isSink ? "sink" : "source")}:{nodeName}");
 
         public void Pause() => Pauses++;
 
         public string Dump() => "[" + string.Join(",", Nodes.Select((n, i) =>
-            $$$"""{"id": {{{i}}}, "type": "PipeWire:Interface:Node", "info": {"props": {"node.name": "{{{n}}}"} } }""")) + "]";
+            $$$"""{"id": {{{i}}}, "type": "PipeWire:Interface:Node", "info": {"props": {"node.name": "{{{n}}}"} } }""")
+            .Concat(WirePlumber ? ["""{"id": 99, "type": "PipeWire:Interface:Client", "info": {"props": {"application.name": "WirePlumber", "application.process.binary": "wireplumber"} } }"""] : [])) + "]";
 
-        public void Restart() => Restarts++;
+        public IReadOnlyList<string> RunningServices() => Services;
+
+        public bool HasPulseServer() => false;
+
+        public bool HasJackLayer() => false;
+
+        public void Restart(IReadOnlyList<string> services)
+        {
+            Restarts++;
+            Restarted.AddRange(services);
+        }
     }
 
     private RoutingSession NewSession()
@@ -241,11 +258,11 @@ public sealed class RoutingSessionTests : IDisposable
             inputs = ["an1"]
             default = true
             """);
-        _host.Nodes.AddRange(["bbfmix.music", "bbfmix.desktop", "bbfmix.mic"]); // ids 2, 3, 4
+        _host.Nodes.AddRange(["bbfmix.music", "bbfmix.desktop", "bbfmix.mic"]);
         var session = NewSession();
 
         session.RestartPipeWire();
-        Assert.Equal([3, 4], _host.Defaults);
+        Assert.Equal(["sink:bbfmix.desktop", "source:bbfmix.mic"], _host.Defaults);
         Assert.False(session.MessageIsError);
         Assert.Contains("\"Microphone\" is the default input", session.Message);
     }
@@ -280,6 +297,100 @@ public sealed class RoutingSessionTests : IDisposable
         session.RestartPipeWire();
         Assert.Empty(_host.Defaults);
         Assert.Equal("PipeWire restarted.", session.Message);
+    }
+
+    private void WriteDefaultSink() => File.WriteAllText(ConfigFile, """
+        [[pipewire.sink]]
+        name = "desktop"
+        playback = ["pcm-an2", "pcm-ph4"]
+        default = true
+        """);
+
+    [Fact]
+    public void Only_the_services_that_run_are_restarted()
+    {
+        _host.Services = ["pipewire.service", "wireplumber.service"]; // no pipewire-pulse
+        var session = NewSession();
+        session.RestartPipeWire();
+        Assert.Equal(["pipewire.service", "wireplumber.service"], _host.Restarted);
+        Assert.False(session.MessageIsError);
+    }
+
+    [Fact]
+    public void Without_systemd_there_is_no_restart_but_the_defaults_can_be_set()
+    {
+        WriteDefaultSink();
+        _host.Services = [];
+        _host.Nodes.Add("bbfmix.desktop");
+        var session = NewSession();
+        Assert.False(session.Setup.CanRestart);
+        Assert.True(session.Setup.CanSetDefaults);
+
+        session.RestartPipeWire();
+        Assert.Equal(0, _host.Restarts);
+        Assert.True(session.MessageIsError);
+        Assert.Contains("pw defaults", session.Message);
+
+        session.SetDefaults();
+        Assert.Equal(["sink:bbfmix.desktop"], _host.Defaults);
+        Assert.False(session.MessageIsError);
+    }
+
+    [Fact]
+    public void Without_a_session_manager_defaults_are_not_set()
+    {
+        WriteDefaultSink();
+        _host.WirePlumber = false;
+        _host.Nodes.Add("bbfmix.desktop");
+        var session = NewSession();
+        Assert.False(session.Setup.CanUseDevices);
+        Assert.Contains("session manager", session.Setup.DevicesProblem);
+
+        session.SetDefaults();
+        Assert.Empty(_host.Defaults);
+        Assert.True(session.MessageIsError);
+
+        session.RestartPipeWire(); // still restarts: that is systemd's job
+        Assert.Equal(1, _host.Restarts);
+        Assert.Empty(_host.Defaults);
+    }
+
+    [Fact]
+    public void Without_pipewire_nothing_works_and_it_says_why()
+    {
+        var setup = PipeWireSetup.Detect(new BrokenHost());
+        Assert.False(setup.IsRunning);
+        Assert.False(setup.CanUseDevices);
+        Assert.Contains("pw-dump was not found", setup.DevicesProblem);
+    }
+
+    [Fact]
+    public void Running_services_are_read_from_systemctl_show()
+    {
+        const string output = "ActiveState=active\nLoadState=loaded\n\nLoadState=loaded\nActiveState=failed\n\nLoadState=not-found\nActiveState=inactive\n";
+        Assert.Equal(["pipewire.service"], SystemPipeWireHost.ParseRunningServices(output));
+        Assert.Empty(SystemPipeWireHost.ParseRunningServices(""));
+    }
+
+    private sealed class BrokenHost : IPipeWireHost
+    {
+        public string ConfigDir => "/nonexistent";
+
+        public string Dump() => throw new PipeWireException("pw-dump was not found. Is PipeWire installed?");
+
+        public IReadOnlyList<string> RunningServices() => [];
+
+        public bool HasPulseServer() => true; // plain PulseAudio
+
+        public bool HasJackLayer() => false;
+
+        public void Restart(IReadOnlyList<string> services) => throw new InvalidOperationException();
+
+        public void SetDefault(bool isSink, string nodeName) => throw new InvalidOperationException();
+
+        public void Pause()
+        {
+        }
     }
 
     [Fact]

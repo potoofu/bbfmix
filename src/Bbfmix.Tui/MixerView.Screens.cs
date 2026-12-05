@@ -190,10 +190,35 @@ internal sealed partial class MixerView
             AddStr(1, y + 2, Fit(message, width - 2));
         }
 
-        SetAttribute(Fg(Color.Gray));
-        const string keys = "↑↓ select  Enter edit  n new output  N new input  x delete  d default  v view file  w write  P restart PipeWire  u undo  M R S screens";
-        const string shortKeys = "↵ edit  n/N new  x del  d default  v view  w write  P restart  M R S";
-        AddStr(1, y + 3, Fit(keys.Length <= width - 2 ? keys : shortKeys, width - 2));
+        var setup = _routing.Setup;
+        (string Long, string Short, bool Enabled)[] keys =
+        [
+            ("↑↓ select", "", true),
+            ("Enter edit", "↵ edit", true),
+            ("n new output  N new input", "n/N new", true),
+            ("x delete", "x del", true),
+            ("d default", "d dflt", true),
+            ("v view file", "v view", true),
+            ("w write", "w write", true),
+            ("P restart PipeWire", "P restart", setup.CanRestart),
+            ("D set defaults", "D dflts", setup.CanSetDefaults),
+            ("u undo", "", true),
+            ("M R S screens", "M R S", true),
+        ];
+        var full = keys.Sum(k => k.Long.Length + 2) <= width - 2;
+        var x = 1;
+        foreach (var (longText, shortText, enabled) in keys)
+        {
+            var text = full ? longText : shortText;
+            if (text.Length == 0 || x + text.Length > width - 1)
+            {
+                continue;
+            }
+
+            SetAttribute(Fg(enabled ? Color.Gray : Color.DarkGray));
+            AddStr(x, y + 3, text);
+            x += text.Length + 2;
+        }
     }
 
     private static string DeviceLine(bool running, string description, string nodeName, bool isDefault, string detail) =>
@@ -211,6 +236,11 @@ internal sealed partial class MixerView
         if (_routing.Problems is [var problem, ..])
         {
             return ($"⚠ {problem}", Color.BrightRed);
+        }
+
+        if (_routing.Setup.DevicesProblem is { } setupProblem && _routing.Setup.IsRunning)
+        {
+            return ($"⚠ {setupProblem}", Color.BrightRed); // without PipeWire, the file state below says so
         }
 
         var unsaved = _routing.IsChanged ? "Unsaved changes: w writes them. " : "";
@@ -266,7 +296,7 @@ internal sealed partial class MixerView
         }
         else if (ch == 'w')
         {
-            if (_routing.Write())
+            if (_routing.Write() && _routing.Setup.CanRestart)
             {
                 Confirm($"{_routing.Message} {RestartWarning}", _routing.RestartPipeWire);
             }
@@ -277,7 +307,18 @@ internal sealed partial class MixerView
         }
         else if (ch == 'P')
         {
-            Confirm(RestartWarning, _routing.RestartPipeWire);
+            if (_routing.Setup.CanRestart)
+            {
+                Confirm(RestartWarning, _routing.RestartPipeWire);
+            }
+            else
+            {
+                _routing.RestartPipeWire(); // says why not and what to do
+            }
+        }
+        else if (ch == 'D')
+        {
+            _routing.SetDefaults();
         }
         else if (ch == 'u' && _routing.IsChanged)
         {
@@ -555,17 +596,27 @@ internal sealed partial class MixerView
 
         Add("");
         Add("PIPEWIRE", Color.BrightCyan);
+        foreach (var line in PipeWireStatus.Lines(_routing.Setup))
+        {
+            Add("  " + line.Text, line.Level switch
+            {
+                StatusLevel.Ok => Color.BrightGreen,
+                StatusLevel.Problem => Color.BrightRed,
+                _ => Color.Gray,
+            });
+        }
+
         if (_routing.Nodes is { } nodes)
         {
-            Add($"  Babyface: ● {nodes.Playback}", Color.BrightGreen);
-            Add($"            ● {nodes.Capture}", Color.BrightGreen);
+            Add($"  Babyface         ● {nodes.Playback}", Color.BrightGreen);
+            Add($"                   ● {nodes.Capture}", Color.BrightGreen);
         }
         else
         {
-            Add($"  Babyface: ⚠ {_routing.NodesProblem}", Color.BrightYellow);
+            Add($"  Babyface         ⚠ {_routing.NodesProblem}", Color.BrightYellow);
         }
 
-        Add($"  {_routing.FilePath}: {_routing.FileState switch
+        Add($"  Generated file   {_routing.FilePath}: {_routing.FileState switch
         {
             _ when _routing.Profile.IsEmpty && !File.Exists(_routing.FilePath) => "none (no virtual devices yet)",
             GeneratedFileState.Missing => "not written yet",

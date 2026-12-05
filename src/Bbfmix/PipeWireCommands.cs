@@ -16,6 +16,8 @@ internal static class PipeWireCommands
         command.Subcommands.Add(BuildGenerate());
         command.Subcommands.Add(BuildRemove());
         command.Subcommands.Add(BuildRestart());
+        command.Subcommands.Add(BuildDefaults());
+        command.Subcommands.Add(BuildStatus());
         return command;
     }
 
@@ -89,7 +91,7 @@ internal static class PipeWireCommands
 
             BbfmixPaths.WriteAtomically(path, text);
             Console.WriteLine($"Wrote {path}.");
-            Console.WriteLine($"PipeWire loads it when restarted, which briefly interrupts all audio:\n  {RestartCommand}");
+            Console.WriteLine(RestartHint("loads it"));
         }));
         return command;
     }
@@ -112,7 +114,8 @@ internal static class PipeWireCommands
             }
 
             File.Delete(path);
-            Console.WriteLine($"Deleted {path}. Restart PipeWire to drop its devices:\n  {RestartCommand}");
+            Console.WriteLine($"Deleted {path}.");
+            Console.WriteLine(RestartHint("drops its devices"));
         }));
         return command;
     }
@@ -120,32 +123,83 @@ internal static class PipeWireCommands
     private static Command BuildRestart()
     {
         var command = new Command("restart",
-            "Restart PipeWire (pipewire, pipewire-pulse, wireplumber) so it loads the generated file, then make the " +
-            "profile's default devices the defaults. Briefly interrupts all audio.");
+            "Restart PipeWire's systemd user services that run (pipewire, wireplumber, pipewire-pulse) so it loads the " +
+            "generated file, then make the profile's default devices the defaults. Briefly interrupts all audio.");
         command.SetAction(_ => Cli.Run(() =>
         {
             var host = new SystemPipeWireHost();
-            host.Restart();
-            Console.WriteLine("PipeWire restarted.");
-            if (!File.Exists(PipeWireSystem.ConfigFile))
+            var setup = PipeWireSetup.Detect(host);
+            if (setup.RestartProblem is { } problem)
             {
-                return; // no virtual devices loaded, so no defaults to set
+                throw new UsageException(problem);
             }
 
-            try
+            host.Restart(setup.Services);
+            Console.WriteLine($"Restarted {string.Join(", ", setup.Services.Select(s => s.Replace(".service", "")))}.");
+            if (File.Exists(PipeWireSystem.ConfigFile) && setup.CanSetDefaults)
             {
-                var said = PipeWireDefaults.Apply(host, Cli.LoadConfig().PipeWire);
-                if (said.Length > 0)
-                {
-                    Console.WriteLine(said);
-                }
+                SetDefaults(host);
             }
-            catch (IOException ex)
+            else if (setup.DevicesProblem is { } devices)
             {
-                throw new IOException("The default devices were not set: " + ex.Message, ex);
+                Console.Error.WriteLine("Warning: " + devices);
             }
         }));
         return command;
+    }
+
+    private static Command BuildDefaults()
+    {
+        var command = new Command("defaults",
+            "Make the profile's default output and input the defaults now, for example after restarting PipeWire " +
+            "some other way than \"bbfmix pw restart\".");
+        command.SetAction(_ => Cli.Run(() =>
+        {
+            var host = new SystemPipeWireHost();
+            if (PipeWireSetup.Detect(host).DevicesProblem is { } problem)
+            {
+                throw new UsageException(problem);
+            }
+
+            SetDefaults(host);
+        }));
+        return command;
+    }
+
+    private static void SetDefaults(IPipeWireHost host)
+    {
+        try
+        {
+            var said = PipeWireDefaults.Apply(host, Cli.LoadConfig().PipeWire);
+            Console.WriteLine(said.Length > 0 ? said : "The profile has no default output or input.");
+        }
+        catch (IOException ex)
+        {
+            throw new IOException("The default devices were not set: " + ex.Message, ex);
+        }
+    }
+
+    private static Command BuildStatus()
+    {
+        var command = new Command("status", "Show which parts of PipeWire are there, and so what bbfmix can do with them.");
+        command.SetAction(_ => Cli.Run(() =>
+        {
+            foreach (var line in PipeWireStatus.Lines(PipeWireSetup.Detect(new SystemPipeWireHost())))
+            {
+                Console.WriteLine(line.Text);
+            }
+        }));
+        return command;
+    }
+
+    /// <summary>What to tell the user after writing or deleting the file.</summary>
+    private static string RestartHint(string what)
+    {
+        var setup = PipeWireSetup.Detect(new SystemPipeWireHost());
+        return setup.CanRestart
+            ? $"PipeWire {what} when restarted, which briefly interrupts all audio:\n  {RestartCommand}"
+            : $"PipeWire {what} when restarted. It doesn't run as a systemd user service here, so restart it the way your system does" +
+              (what == "loads it" ? ", then set the defaults:\n  bbfmix pw defaults" : ".");
     }
 
     private static BabyfaceNodes Find()

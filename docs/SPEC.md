@@ -261,8 +261,15 @@ prompts, help) are modes, so all keys go through one place. Choices made:
       `pw remove` deletes it again.
 - [x] Setting the defaults: `priority.session` loses to a default the user
       once picked (see hardware.md), so after a restart bbfmix waits for the
-      default devices' nodes and sets them with `wpctl set-default`. Done by
-      `pw restart` and the Routing screen's restart (`P`, or after `w`).
+      default devices' nodes and sets them in PipeWire's "default" metadata
+      with `pw-metadata` (part of PipeWire, so no `wpctl` needed). Done by
+      `pw restart`, `pw defaults` and the Routing screen (`P`, `D`, after `w`).
+- [x] Check the system instead of assuming it (`pw status`, Setup screen):
+      PipeWire running, a session manager (needed for the virtual devices
+      and the defaults), the systemd user units (only for restarting; only
+      the running ones are restarted), and, as information only, the
+      PulseAudio and JACK layers, which bbfmix never needs. Keys that can't
+      work are dim, and their messages say what to do instead.
 - [x] Routing screen in the TUI (`R`), an editor rather than a read-only view:
       add or rename virtual sinks and sources, pick their Babyface channels,
       set the defaults, see the generated file and a diff, and apply it. Apply

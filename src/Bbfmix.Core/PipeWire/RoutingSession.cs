@@ -5,121 +5,6 @@ using Bbfmix.Core.Hotplug;
 
 namespace Bbfmix.Core.PipeWire;
 
-/// <summary>The running PipeWire, as the routing screen needs it. Faked in tests.</summary>
-public interface IPipeWireHost
-{
-    /// <summary>The <c>pipewire.conf.d</c> folder.</summary>
-    string ConfigDir { get; }
-
-    /// <summary><c>pw-dump</c> output.</summary>
-    string Dump();
-
-    /// <summary>Restarts PipeWire so it loads its config again. Interrupts all audio briefly.</summary>
-    void Restart();
-
-    /// <summary>Makes a node the default sink or source (<c>wpctl set-default</c>); WirePlumber saves it.</summary>
-    void SetDefault(int nodeId);
-
-    /// <summary>Waits a little, while PipeWire starts up.</summary>
-    void Pause();
-}
-
-public sealed class SystemPipeWireHost : IPipeWireHost
-{
-    public string ConfigDir => PipeWireSystem.ConfigDir;
-
-    public string Dump() => PipeWireSystem.RunPwDump();
-
-    public void Restart()
-    {
-        var result = SystemCommands.Run("systemctl", "--user", "restart", "pipewire", "pipewire-pulse", "wireplumber");
-        if (!result.Ok)
-        {
-            throw new IOException($"Restarting PipeWire failed: {result.Error.Trim()}");
-        }
-    }
-
-    public void SetDefault(int nodeId)
-    {
-        var result = SystemCommands.Run("wpctl", "set-default", nodeId.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        if (!result.Ok)
-        {
-            throw new IOException($"wpctl set-default {nodeId} failed: {(result.Error + result.Output).Trim()}");
-        }
-    }
-
-    public void Pause() => Thread.Sleep(500);
-}
-
-/// <summary>
-/// Makes the profile's default sink and source the defaults in WirePlumber. Needed because
-/// <c>priority.session</c> only counts until a user has picked a default: WirePlumber's saved
-/// choice wins over it, and when the saved device is gone it falls back to an older saved one
-/// rather than to the highest priority (seen on hardware, see hardware.md).
-/// </summary>
-public static class PipeWireDefaults
-{
-    /// <summary>How often to look for the nodes after a restart, <see cref="IPipeWireHost.Pause"/> apart.</summary>
-    public const int Attempts = 20;
-
-    /// <summary>
-    /// Waits for the default devices' nodes (they appear a moment after a restart), then sets them.
-    /// Returns a sentence for the user. Throws <see cref="IOException"/> when a node doesn't appear or
-    /// wpctl fails.
-    /// </summary>
-    public static string Apply(IPipeWireHost host, PipeWireProfile profile)
-    {
-        var wanted = new List<(string NodeName, string Description, bool IsSink)>();
-        if (profile.Sinks.FirstOrDefault(s => s.IsDefault) is { } sink)
-        {
-            wanted.Add((sink.NodeName, sink.Description, true));
-        }
-
-        if (profile.Sources.FirstOrDefault(s => s.IsDefault) is { } source)
-        {
-            wanted.Add((source.NodeName, source.Description, false));
-        }
-
-        if (wanted.Count == 0)
-        {
-            return "";
-        }
-
-        IReadOnlyDictionary<string, int> ids = new Dictionary<string, int>();
-        for (var attempt = 0; attempt < Attempts; attempt++)
-        {
-            try
-            {
-                ids = PipeWireSystem.NodeIds(host.Dump());
-            }
-            catch (Exception ex) when (ex is PipeWireException or IOException or System.Text.Json.JsonException)
-            {
-                // PipeWire is still starting.
-            }
-
-            if (wanted.All(w => ids.ContainsKey(w.NodeName)))
-            {
-                break;
-            }
-
-            host.Pause();
-        }
-
-        var missing = wanted.Where(w => !ids.ContainsKey(w.NodeName)).Select(w => w.NodeName).ToList();
-        if (missing.Count > 0)
-        {
-            throw new IOException($"{string.Join(" and ", missing)} did not show up in PipeWire, so the default was not set. Is the Babyface plugged in?");
-        }
-
-        foreach (var (nodeName, _, _) in wanted)
-        {
-            host.SetDefault(ids[nodeName]);
-        }
-
-        return string.Join(" ", wanted.Select(w => $"\"{w.Description}\" is the default {(w.IsSink ? "output" : "input")}."));
-    }
-}
-
 /// <summary>One row of the routing screen: a sink or a source of the profile.</summary>
 public readonly record struct RoutingItem(bool IsSink, int Index);
 
@@ -178,6 +63,9 @@ public sealed partial class RoutingSession(BabyfaceModel model, PanLaw panLaw, s
 
     public BabyfaceNodes? Nodes { get; private set; }
 
+    /// <summary>What of PipeWire is there: which features can work.</summary>
+    public PipeWireSetup Setup { get; private set; } = new("Not checked yet.", null, [], false, false);
+
     /// <summary>Why <see cref="Nodes"/> is null.</summary>
     public string? NodesProblem { get; private set; }
 
@@ -194,9 +82,10 @@ public sealed partial class RoutingSession(BabyfaceModel model, PanLaw panLaw, s
     /// <summary>Asks PipeWire again and compares the profile with the file on disk.</summary>
     public void Refresh()
     {
+        string? dump = null;
         try
         {
-            var dump = host.Dump();
+            dump = host.Dump();
             RunningNodes = PipeWireSystem.RunningNodeNames(dump);
             Nodes = PipeWireSystem.FindBabyface(dump);
             NodesProblem = null;
@@ -206,6 +95,8 @@ public sealed partial class RoutingSession(BabyfaceModel model, PanLaw panLaw, s
             Nodes = null;
             NodesProblem = ex.Message;
         }
+
+        Setup = PipeWireSetup.Detect(host, dump);
 
         Compare();
     }
@@ -472,15 +363,27 @@ public sealed partial class RoutingSession(BabyfaceModel model, PanLaw panLaw, s
         }
 
         Compare();
-        Say($"Saved and wrote {PipeWireConfig.FileName}. PipeWire uses it after a restart.");
+        Say(Setup.CanRestart
+            ? $"Saved and wrote {PipeWireConfig.FileName}. PipeWire uses it after a restart."
+            : $"Saved and wrote {PipeWireConfig.FileName}. Restart PipeWire the way your system does, then press D to set the defaults.");
         return true;
     }
 
+    /// <summary>
+    /// Restarts the PipeWire services that run (so the written file is loaded), then sets the
+    /// defaults. Refuses without systemd, with what to do instead.
+    /// </summary>
     public void RestartPipeWire()
     {
+        if (Setup.RestartProblem is { } problem)
+        {
+            Fail(problem);
+            return;
+        }
+
         try
         {
-            host.Restart();
+            host.Restart(Setup.Services);
         }
         catch (IOException ex)
         {
@@ -488,16 +391,43 @@ public sealed partial class RoutingSession(BabyfaceModel model, PanLaw panLaw, s
             return;
         }
 
-        try
+        if (!Setup.CanSetDefaults)
         {
-            Say(("PipeWire restarted. " + PipeWireDefaults.Apply(host, _saved)).Trim());
+            Say("PipeWire restarted.");
         }
-        catch (IOException ex)
+        else
         {
-            Fail("PipeWire restarted, but: " + ex.Message);
+            try
+            {
+                Say(("PipeWire restarted. " + PipeWireDefaults.Apply(host, _saved)).Trim());
+            }
+            catch (IOException ex)
+            {
+                Fail("PipeWire restarted, but: " + ex.Message);
+            }
         }
 
         Refresh();
+    }
+
+    /// <summary>Makes the written profile's default devices the defaults now (after restarting PipeWire some other way).</summary>
+    public void SetDefaults()
+    {
+        if (Setup.DevicesProblem is { } problem)
+        {
+            Fail(problem);
+            return;
+        }
+
+        try
+        {
+            var said = PipeWireDefaults.Apply(host, _saved);
+            Say(said.Length > 0 ? said : "The profile has no default output or input (d marks one).");
+        }
+        catch (IOException ex)
+        {
+            Fail(ex.Message);
+        }
     }
 
     private static string ProfileText(PipeWireProfile profile)
@@ -518,46 +448,4 @@ public sealed partial class RoutingSession(BabyfaceModel model, PanLaw panLaw, s
         Message = message;
         MessageIsError = true;
     }
-}
-
-/// <summary>
-/// For <c>--fake</c>: a Babyface that is always in PipeWire, a config folder in bbfmix's state
-/// folder instead of the real one, and a restart that does nothing.
-/// </summary>
-public sealed partial class FakePipeWireHost(string configDir) : IPipeWireHost
-{
-    public string ConfigDir { get; } = configDir;
-
-    /// <summary>The fake Babyface, plus the nodes the generated file creates, as if PipeWire had loaded it.</summary>
-    public string Dump()
-    {
-        var names = new List<string>
-        {
-            "alsa_output.usb-RME_Babyface_Pro_fake-00.pro-output-0",
-            "alsa_input.usb-RME_Babyface_Pro_fake-00.pro-input-0",
-        };
-        var file = Path.Combine(ConfigDir, PipeWireConfig.FileName);
-        if (File.Exists(file))
-        {
-            names.AddRange(FakeNodeName().Matches(File.ReadAllText(file)).Select(m => m.Groups[1].Value));
-        }
-
-        return "[" + string.Join(",", names.Select((n, i) =>
-            $$"""{"id": {{i + 1}}, "type": "PipeWire:Interface:Node", "info": {"props": {"node.name": "{{n}}"} } }""")) + "]";
-    }
-
-    public void Restart()
-    {
-    }
-
-    public void SetDefault(int nodeId)
-    {
-    }
-
-    public void Pause()
-    {
-    }
-
-    [GeneratedRegex(@"node\.name\s*=\s*""([^""]+)""")]
-    private static partial Regex FakeNodeName();
 }

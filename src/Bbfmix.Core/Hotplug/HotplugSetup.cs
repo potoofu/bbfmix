@@ -73,7 +73,13 @@ public sealed class HotplugSetup(BbfmixPaths paths)
         if (Path.GetFileNameWithoutExtension(process) == "dotnet")
         {
             var dll = Assembly.GetEntryAssembly()?.Location ?? throw new IOException("Can't tell where bbfmix is installed.");
-            return HotplugFiles.QuoteForSystemd(process) + " " + HotplugFiles.QuoteForSystemd(dll);
+
+            // Started as "dotnet bbfmix.dll": prefer the native launcher next to it, so the same build
+            // gives the same command line however it was started.
+            var launcher = Path.ChangeExtension(dll, null);
+            return File.Exists(launcher)
+                ? HotplugFiles.QuoteForSystemd(launcher)
+                : HotplugFiles.QuoteForSystemd(process) + " " + HotplugFiles.QuoteForSystemd(dll);
         }
 
         return HotplugFiles.QuoteForSystemd(process);
