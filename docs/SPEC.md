@@ -238,12 +238,23 @@ prompts, help) are modes, so all keys go through one place. Choices made:
   kernel can't see.
 
 ### M4: PipeWire profile
-- [ ] Profile section in `config.toml`: virtual sinks and sources, each mapped
+- [x] Profile section in `config.toml`: virtual sinks and sources, each mapped
       to Babyface `AUX` channels; which one is the default sink and source.
-- [ ] Generator for `60-bbfmix.conf` using loopback modules with
+      `[[pipewire.sink]]` has `playback` (1–2 playback channels) and optional
+      `inputs`; `[[pipewire.source]]` has `inputs` (`in4`, or a pair `as1/as2`).
+      `node_name` / `mixer_node_name` keep existing PipeWire names.
+- [x] Generator for `60-bbfmix.conf` using loopback modules with
       `target.object`, `audio.position` and `stream.dont-remix = true`, and
-      `priority.session` for the default. Device matched by name, not serial.
-- [ ] `pw generate --dry-run` shows the file and a diff against the current one.
+      `priority.session` for the default. Device matched by name, not serial:
+      config.toml has no serial; the generator finds the Babyface's Pro Audio
+      nodes with `pw-dump` and writes their names into the generated file.
+      Parses with `pw-config`; not yet loaded into PipeWire. **Unverified**:
+      mono feeds upmixed to both sides, survival across a replug, and what a
+      sink does while the Babyface is unplugged.
+- [x] `pw generate --dry-run` shows the file and a diff against the current one.
+      `pw generate` refuses while another file in `pipewire.conf.d` creates the
+      same node names, and never overwrites a file it didn't write.
+      `pw remove` deletes it again.
 - [ ] Routing screen in the TUI (`r`), an editor rather than a read-only view:
       add or rename virtual sinks and sources, pick their Babyface channels,
       set the defaults, see the generated file and a diff, and apply it. Apply

@@ -63,6 +63,16 @@ internal sealed class TomlReader(string source)
         }
         : null;
 
+    /// <summary>An array of tables (<c>[[key]]</c>); empty when missing.</summary>
+    public IReadOnlyList<TomlTable> TableArray(TomlTable table, string key, string where) => table.TryGetValue(key, out var value)
+        ? value switch
+        {
+            TomlTableArray array => [.. array],
+            TomlTable single => [single],
+            _ => throw Error($"expects [[{key}]] tables in {where}."),
+        }
+        : [];
+
     public IReadOnlyList<string> StringList(TomlTable table, string key, string where)
     {
         if (!table.TryGetValue(key, out var value))

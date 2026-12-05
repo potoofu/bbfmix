@@ -52,6 +52,7 @@ internal static class Cli
         root.Subcommands.Add(BuildMonitor());
         root.Subcommands.Add(PresetCommands.Build());
         root.Subcommands.Add(HotplugCommand.Build());
+        root.Subcommands.Add(PipeWireCommands.Build());
         return root;
     }
 
