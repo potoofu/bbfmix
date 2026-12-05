@@ -6,7 +6,7 @@
     <LangVersion>latest</LangVersion>
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <AnalysisLevel>latest</AnalysisLevel>
-    <Version>0.1.0</Version>
+    <Version>0.1.1</Version>
     <!-- Symbols inside the dlls: stack traces in the log keep their line numbers, and a single-file publish stays one file. -->
     <DebugType>embedded</DebugType>
     <Authors>bbfmix contributors</Authors>
