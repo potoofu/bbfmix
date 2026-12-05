@@ -14,7 +14,13 @@ public sealed record CommandResult(int ExitCode, string Output, string Error)
 /// <summary>Runs the system tools bbfmix uses (systemctl, journalctl). Never through a shell.</summary>
 public static class SystemCommands
 {
-    public static CommandResult Run(string program, params string[] args)
+    /// <summary>Runs a command that should succeed: a non-zero exit is logged as a warning.</summary>
+    public static CommandResult Run(string program, params string[] args) => Execute(program, args, query: false);
+
+    /// <summary>Runs a status query, such as <c>systemctl is-enabled</c>, for which a non-zero exit is an answer, not a problem.</summary>
+    public static CommandResult Query(string program, params string[] args) => Execute(program, args, query: true);
+
+    private static CommandResult Execute(string program, string[] args, bool query)
     {
         var info = new ProcessStartInfo(program)
         {
@@ -44,7 +50,15 @@ public static class SystemCommands
             var result = new CommandResult(process.ExitCode, output.Result, error.Result);
             if (!result.Ok)
             {
-                Log.Warning($"{commandLine} exited with {result.ExitCode}: {(result.Error + result.Output).Trim()}");
+                var message = $"{commandLine} exited with {result.ExitCode}: {(result.Error + result.Output).Trim()}";
+                if (query)
+                {
+                    Log.Debug(message);
+                }
+                else
+                {
+                    Log.Warning(message);
+                }
             }
 
             return result;
@@ -94,6 +108,7 @@ public sealed class HotplugSetup(BbfmixPaths paths, HotplugLocations? locations 
 {
     private readonly HotplugLocations _at = locations ?? HotplugLocations.System;
     private readonly Func<string, string[], CommandResult> _run = run ?? SystemCommands.Run;
+    private readonly Func<string, string[], CommandResult> _query = run ?? SystemCommands.Query;
 
     public string SystemRulePath => _at.EtcRule;
 
@@ -263,7 +278,7 @@ public sealed class HotplugSetup(BbfmixPaths paths, HotplugLocations? locations 
     {
         try
         {
-            return _run(program, args);
+            return _query(program, args);
         }
         catch (IOException)
         {
