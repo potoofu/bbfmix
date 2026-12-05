@@ -10,3 +10,4 @@ TestResults/
 *.state
 CLAUDE.local.md
 docs/hardware.local.md
+packaging/aur/build/

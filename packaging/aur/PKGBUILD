@@ -30,7 +30,8 @@ _rid() {
 build() {
   cd "$pkgname-$pkgver"
   export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DOTNET_SKIP_FIRST_TIME_EXPERIENCE=1
-  dotnet publish src/Bbfmix -c Release -r "$(_rid)" -o out -p:Version="$pkgver"
+  dotnet publish src/Bbfmix -c Release -r "$(_rid)" -o out -p:Version="$pkgver" \
+    -p:IncludeSourceRevisionInInformationalVersion=false
 }
 
 check() {
