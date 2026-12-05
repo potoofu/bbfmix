@@ -23,6 +23,8 @@ internal sealed partial class MixerView
     private string? _setupMessage;
     private bool _setupMessageIsError;
     private IReadOnlyList<string> _fileLines = [];
+    private string _fileTitle = PipeWireConfig.FileName;
+    private int _setupScroll;
     private int _fileScroll;
 
     /// <summary>A line of the device editor: a toggle (Enter / space) or a choice (← →).</summary>
@@ -372,6 +374,7 @@ internal sealed partial class MixerView
                 : _routing.Profile.IsEmpty && onDisk is null
                     ? ["No virtual devices, so no file."]
                     : [_routing.FileState == GeneratedFileState.UpToDate ? "The file is up to date:" : "w writes this file:", "", .. generated.Split('\n')];
+        _fileTitle = PipeWireConfig.FileName;
         _fileScroll = 0;
         _mode = Mode.ViewFile;
     }
@@ -384,7 +387,7 @@ internal sealed partial class MixerView
         var lines = _fileLines.Skip(_fileScroll).Take(FileRoom).ToList();
         lines.Add("");
         lines.Add("↑↓ PgUp PgDn scroll   Esc close" + (_fileLines.Count > FileRoom ? $"   ({_fileScroll + 1}-{_fileScroll + lines.Count - 2} of {_fileLines.Count})" : ""));
-        DrawBox(width, height, PipeWireConfig.FileName, lines);
+        DrawBox(width, height, _fileTitle, lines);
     }
 
     private bool FileViewKey(Key key)
@@ -632,10 +635,22 @@ internal sealed partial class MixerView
 
         var top = TopLines;
         var room = height - top - BottomLines;
-        for (var i = 0; i < room && i < lines.Count; i++)
+        _setupScroll = Math.Clamp(_setupScroll, 0, Math.Max(0, lines.Count - room));
+        for (var i = 0; i < room && _setupScroll + i < lines.Count; i++)
         {
-            SetAttribute(Fg(lines[i].Color));
-            AddStr(1, top + i, Fit(lines[i].Text, width - 2));
+            SetAttribute(Fg(lines[_setupScroll + i].Color));
+            AddStr(1, top + i, Fit(lines[_setupScroll + i].Text, width - 2));
+        }
+
+        SetAttribute(Fg(Color.DarkGray));
+        if (_setupScroll > 0)
+        {
+            AddStr(width - 2, top, "▲");
+        }
+
+        if (_setupScroll + room < lines.Count)
+        {
+            AddStr(width - 2, top + room - 1, "▼");
         }
 
         var y = height - BottomLines;
@@ -648,7 +663,7 @@ internal sealed partial class MixerView
         }
 
         SetAttribute(Fg(Color.Gray));
-        AddStr(1, y + 3, Fit("i install / update hotplug  g check again  M R S screens  ? help  q quit", width - 2));
+        AddStr(1, y + 3, Fit("i install / update hotplug  U how to undo  g check again  ↑↓ scroll  M R S screens  ? help  q quit", width - 2));
     }
 
     private bool SetupKey(Key key)
@@ -670,6 +685,29 @@ internal sealed partial class MixerView
                         SetupSay(ex.Message, error: true);
                     }
                 });
+        }
+        else if (ch == 'U' && _hotplug is { } undo)
+        {
+            _fileLines =
+            [
+                "To remove the hotplug setup again, run these in a terminal:",
+                "",
+                .. undo.UndoSteps().Select(step => "  " + step),
+                "",
+                "The first two undo what i did (no root needed); the last one",
+                "removes the udev rule you installed as root.",
+            ];
+            _fileTitle = "Undo hotplug";
+            _fileScroll = 0;
+            _mode = Mode.ViewFile;
+        }
+        else if (key == Key.CursorUp || ch == 'k')
+        {
+            _setupScroll--;
+        }
+        else if (key == Key.CursorDown || ch == 'j')
+        {
+            _setupScroll++;
         }
         else if (ch == 'g')
         {

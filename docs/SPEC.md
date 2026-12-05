@@ -305,7 +305,16 @@ prompts, help) are modes, so all keys go through one place. Choices made:
 ### M5: release
 - [ ] README with install and first-run steps.
 - [ ] Self-contained single-file publish.
-- [ ] AUR `PKGBUILD`.
+- [ ] AUR `PKGBUILD`. It installs the udev rule to `/usr/lib/udev/rules.d/`,
+      so package users need no `sudo` step; `install-hotplug` and the Setup
+      screen then only set up the user service and see the packaged rule as
+      installed. Manual installs keep printing the root commands: bbfmix never
+      runs `sudo` itself (a password prompt doesn't fit the TUI, and the user
+      should see what runs as root).
+- [ ] Maybe: hotplug without root at all. A small user service watches
+      `/dev/snd` for the Babyface's card and applies the preset, instead of
+      the udev rule starting the service. Costs one idle process; worth it if
+      manual installs are common.
 - [ ] Licence (to decide; no bbfpromix code is used).
 
 ## Open questions
