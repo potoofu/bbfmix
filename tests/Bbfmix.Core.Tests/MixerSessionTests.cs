@@ -96,6 +96,59 @@ public sealed class MixerSessionTests : IDisposable
     }
 
     [Fact]
+    public void Removing_a_source_takes_it_out_and_adding_brings_its_level_back()
+    {
+        _model.SetMix(In4, OutputPair.Phones, new Mix(-12, -40), PanLaw.ConstantPower);
+        _model.SetMix(PcmPh3, OutputPair.Phones, new Mix(0, 0), PanLaw.ConstantPower);
+        using var session = NewSession();
+        session.Pair = OutputPair.Phones;
+        Select(session, In4);
+
+        session.RemoveSource();
+        Assert.True(double.IsNegativeInfinity(session.MixOf(In4).LevelDb));
+        Assert.DoesNotContain(new MixerRow(In4), session.Rows);
+        Assert.Equal(new MixerRow(PcmPh3), session.CurrentRow); // the next row
+        Assert.Contains(In4, session.OffSources);
+
+        session.AddSource(In4);
+        Assert.Equal(-12, session.MixOf(In4).LevelDb, 1);
+        Assert.Equal(-40, session.MixOf(In4).Pan, 1);
+    }
+
+    [Fact]
+    public void A_muted_source_can_be_removed_and_comes_back_at_its_level()
+    {
+        _model.SetMix(In4, OutputPair.Phones, new Mix(-6, 0), PanLaw.ConstantPower);
+        using var session = NewSession();
+        session.Pair = OutputPair.Phones;
+        Select(session, In4);
+        session.ToggleMute();
+
+        session.RemoveSource();
+        Assert.False(session.IsInMix(In4));
+        Assert.True(session.CurrentRow.IsOutputLevel);
+        session.AddSource(In4);
+        Assert.Equal(-6, session.MixOf(In4).LevelDb, 1);
+    }
+
+    [Fact]
+    public void The_output_level_and_a_soloed_source_are_not_removed()
+    {
+        _model.SetMix(In4, OutputPair.Phones, new Mix(-6, 0), PanLaw.ConstantPower);
+        using var session = NewSession();
+        session.Pair = OutputPair.Phones;
+        Select(session, In4);
+        session.ToggleSolo();
+        session.RemoveSource();
+        Assert.True(session.MessageIsError);
+        Assert.Equal(-6, session.MixOf(In4).LevelDb, 1);
+
+        session.Selected = session.Rows.Count - 1;
+        session.RemoveSource();
+        Assert.True(session.MessageIsError);
+    }
+
+    [Fact]
     public void Muted_and_soloed_out_sources_stay_listed()
     {
         _model.SetMix(In4, OutputPair.Phones, new Mix(-12, 0), PanLaw.ConstantPower);

@@ -109,10 +109,11 @@ internal sealed partial class MixerView
 
     private void DrawScreenHeading(int width)
     {
+        var status = DrawInputStatus(width);
         SetAttribute(Fg(Color.Gray));
         AddStr(1, 1, Fit(_screen == Screen.Routing
             ? "Virtual PipeWire devices: what apps see, and which Babyface channels they use."
-            : "What runs outside bbfmix: the hotplug service, the udev rule and PipeWire.", width - 2));
+            : "What runs outside bbfmix: the hotplug service, the udev rule and PipeWire.", width - 2 - status));
         SetAttribute(Fg(Color.DarkGray));
         AddStr(0, 2, Line($"─ {(_screen == Screen.Routing ? "Routing" : "Setup")} ", width));
     }

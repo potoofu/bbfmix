@@ -40,7 +40,7 @@ internal sealed partial class MixerView : View
     // Columns of a row, left to right. The bar takes what is left.
     private const int MarkerWidth = 2;
     private const int NameWidth = 11;
-    private const int KeyWidth = 10;
+    private const int KeyWidth = 12; // "an1 48V PAD" fits
     private const int FlagWidth = 3;
     private const int LevelWidth = 10;
     private const int PanTrackWidth = 7; // ◀─────▶ with the knob on the 5 inner cells
@@ -199,6 +199,7 @@ internal sealed partial class MixerView : View
 
     private void DrawTabs(int width)
     {
+        width -= DrawInputStatus(width);
         _tabHits.Clear();
         var x = 1;
         var number = 1;
@@ -219,7 +220,38 @@ internal sealed partial class MixerView : View
         }
 
         SetAttribute(Fg(Color.DarkGray));
-        AddStr(0, 2, Line($"─ {Channels.Label(_session.Pair)} ", width));
+        AddStr(0, 2, Line($"─ {Channels.Label(_session.Pair)} ", Viewport.Width));
+    }
+
+    /// <summary>
+    /// 48V and PAD of the mic inputs, right-aligned on line 1 of every screen, whatever is routed:
+    /// "48V Mic 1  PAD Mic 2", or a dim "48V off  PAD off". Returns the columns it took.
+    /// </summary>
+    private int DrawInputStatus(int width)
+    {
+        var mics = Channels.AllInputs.Where(Channels.IsMic).ToList();
+        var model = _session.Model;
+        Func<Input, string> label = width < 100 ? i => "M" + Channels.Label(i)[^1] : Channels.Label; // "M1" when narrow
+        var phantom = mics.Where(model.GetPhantom).Select(label).ToList();
+        var pad = mics.Where(model.GetPad).Select(label).ToList();
+        var parts = new List<(string Text, Color Color)>
+        {
+            phantom.Count > 0 ? ("48V " + string.Join(",", phantom), Color.BrightRed) : ("48V off", Color.DarkGray),
+            (width < 100 ? " " : "  ", Color.DarkGray),
+            pad.Count > 0 ? ("PAD " + string.Join(",", pad), Color.BrightYellow) : ("PAD off", Color.DarkGray),
+            (" ", Color.DarkGray),
+        };
+
+        var length = parts.Sum(p => p.Text.Length);
+        var x = width - length;
+        foreach (var (text, color) in parts)
+        {
+            SetAttribute(Fg(color));
+            AddStr(x, 1, text);
+            x += text.Length;
+        }
+
+        return length + 1;
     }
 
     private static string ShortLabel(OutputPair pair) => pair switch
@@ -365,6 +397,22 @@ internal sealed partial class MixerView : View
         AddStr(1 + MarkerWidth, y, Fit(name, NameWidth - 1) + " ");
         SetAttribute(Fg(Color.DarkGray));
         AddStr(1 + MarkerWidth + NameWidth, y, Fit(key, KeyWidth));
+        if (row.Source is { Kind: SourceKind.Input } input && Channels.IsMic(input.AsInput))
+        {
+            var tagX = 1 + MarkerWidth + NameWidth + key.Length + 1;
+            if (_session.Model.GetPhantom(input.AsInput))
+            {
+                SetAttribute(Fg(Color.BrightRed));
+                AddStr(tagX, y, "48V");
+                tagX += 4;
+            }
+
+            if (_session.Model.GetPad(input.AsInput))
+            {
+                SetAttribute(Fg(Color.BrightYellow));
+                AddStr(tagX, y, "PAD");
+            }
+        }
         SetAttribute(flagAttr);
         AddStr(1 + MarkerWidth + NameWidth + KeyWidth, y, Fit(flags, FlagWidth));
 
@@ -432,8 +480,8 @@ internal sealed partial class MixerView : View
         }
 
         SetAttribute(Fg(Color.Gray));
-        const string keys = "↑↓ row  ←→ level  ⇧←→ or , . pan  + add  m mute  s solo  Tab/1-6 mix  p presets  M R S screens  ? help  q quit";
-        const string shortKeys = "←→ level  , . pan  + add  m mute  s solo  Tab mix  p presets  ? help  q quit";
+        const string keys = "↑↓ row  ←→ level  ⇧←→ or , . pan  + add  x remove  m mute  s solo  Tab/1-6 mix  p presets  M R S screens  ? help  q quit";
+        const string shortKeys = "←→ level  , . pan  + add  x remove  m mute  s solo  Tab mix  p presets  ? help";
         AddStr(1, y + 3, Fit(keys.Length <= width - 2 ? keys : shortKeys, width - 2));
     }
 
@@ -548,7 +596,9 @@ internal sealed partial class MixerView : View
         "c               pan to centre",
         "m               mute / unmute (remembers the level)",
         "s               solo: turn the other sources in this mix off / back on",
-        "+               add a source to this mix (turn one down to off to remove it)",
+        "+               add a source to this mix",
+        "x  Del          remove the source from this mix (+ brings it back",
+        "                at the same level and pan)",
         "A               list every source, also those that are off in this mix",
         "Tab ⇧Tab 1-6    switch mix (output pair)",
         "[ ]             input gain down / up (Mic 1, Mic 2, Line 3, Line 4)",
@@ -665,6 +715,10 @@ internal sealed partial class MixerView : View
         else if (ch == 'm')
         {
             _session.ToggleMute();
+        }
+        else if (ch == 'x' || key == Key.Delete)
+        {
+            _session.RemoveSource();
         }
         else if (ch == 's')
         {

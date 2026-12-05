@@ -131,6 +131,10 @@ Every command takes `--card <id>` (default: first card named "Babyface Pro"),
 - One tab per output pair. Unused channels can be hidden in config.
 - `*` after the preset name = unsaved changes.
 - Mouse: click a tab, click or scroll on a bar.
+- `x` / Delete removes a source from the mix; `+` adds it back at its old
+  level and pan.
+- 48V and PAD are always visible: tagged on the Mic rows and summed up on
+  the right of the second line of every screen.
 - A routing screen (M4) lists PipeWire virtual devices and the Babyface
   channels they use.
 
