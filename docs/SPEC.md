@@ -283,10 +283,13 @@ prompts, help) are modes, so all keys go through one place. Choices made:
         sudo itself.
       - Warn when the service runs a bbfmix that no longer exists (for example
         a development build that was moved).
-- [ ] Migrate the user's setup: replace the link script,
+- [x] Migrate the user's setup: replace the link script,
       its two systemd services and its four PipeWire
       files. Done together with the user, one step at
       a time, with the old files kept until the new setup is confirmed.
+      Done 2026-12-05 and confirmed by ear; old files kept in
+      a backup folder, both services disabled. **Unverified**:
+      a replug and a reboot with the new setup.
 
 ### M5: release
 - [ ] README with install and first-run steps.
