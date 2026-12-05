@@ -1,0 +1,238 @@
+using Bbfmix.Core.Babyface;
+using Bbfmix.Core.Config;
+using Bbfmix.Core.Mixer;
+using Bbfmix.Core.PipeWire;
+using Bbfmix.Core.Presets;
+using Bbfmix.Core.Session;
+
+namespace Bbfmix.Core.Tests;
+
+public sealed class RoutingSessionTests : IDisposable
+{
+    private readonly DirectoryInfo _dir = Directory.CreateTempSubdirectory("bbfmix-routing-");
+    private readonly FakeMixerBackend _backend = new();
+    private readonly BabyfaceModel _model;
+    private readonly FakeHost _host;
+
+    public RoutingSessionTests()
+    {
+        _model = new BabyfaceModel(_backend);
+        _host = new FakeHost(Path.Combine(_dir.FullName, "pipewire.conf.d"));
+        Directory.CreateDirectory(_host.ConfigDir);
+    }
+
+    public void Dispose()
+    {
+        _backend.Dispose();
+        _dir.Delete(recursive: true);
+    }
+
+    private string ConfigFile => Path.Combine(_dir.FullName, "config.toml");
+
+    private sealed class FakeHost(string configDir) : IPipeWireHost
+    {
+        public string ConfigDir { get; } = configDir;
+
+        public List<string> Nodes { get; } =
+        [
+            "alsa_output.usb-RME_Babyface_Pro__0000-00.pro-output-0",
+            "alsa_input.usb-RME_Babyface_Pro__0000-00.pro-input-0",
+        ];
+
+        public int Restarts { get; private set; }
+
+        public string Dump() => "[" + string.Join(",", Nodes.Select((n, i) =>
+            $$$"""{"id": {{{i}}}, "type": "PipeWire:Interface:Node", "info": {"props": {"node.name": "{{{n}}}"} } }""")) + "]";
+
+        public void Restart() => Restarts++;
+    }
+
+    private RoutingSession NewSession()
+    {
+        var session = new RoutingSession(_model, PanLaw.ConstantPower, ConfigFile, _host);
+        session.Refresh();
+        return session;
+    }
+
+    [Fact]
+    public void A_new_sink_takes_a_free_playback_pair_and_writes_the_file()
+    {
+        File.WriteAllText(ConfigFile, """
+            [[pipewire.sink]]
+            name = "desktop"
+            playback = ["pcm-an2", "pcm-ph4"]
+            """);
+        var session = NewSession();
+        Assert.Equal(GeneratedFileState.Missing, session.FileState);
+
+        session.AddSink();
+        Assert.True(session.IsChanged);
+        Assert.Equal([Output.AS1, Output.AS2], session.CurrentSink!.Playback); // AN1/2 and PH3/4 are half used
+
+        Assert.True(session.Write());
+        Assert.False(session.IsChanged);
+        Assert.Equal(GeneratedFileState.UpToDate, session.FileState);
+        Assert.Equal(2, BbfmixConfig.Load(ConfigFile).PipeWire.Sinks.Count);
+        Assert.Contains("[ AUX4 AUX5 ]", File.ReadAllText(session.FilePath));
+    }
+
+    [Fact]
+    public void Editing_a_sink()
+    {
+        var session = NewSession();
+        session.AddSink();
+        session.SetDescription("Music");
+        session.CyclePlayback(0, -1);
+        session.CyclePlayback(1, +1);
+        session.ToggleInput(new InputFeed(Input.IN4));
+        session.ToggleDefault();
+
+        var sink = session.CurrentSink!;
+        Assert.Equal("Music", sink.Description);
+        Assert.Equal("output", sink.Name); // the name stays: node names don't change under apps
+        Assert.Equal([Output.ADAT8, Output.PH3], sink.Playback); // left AN1 -1 wraps to ADAT8; right AN2 +1 is PH3
+        Assert.Equal([new InputFeed(Input.IN4)], sink.Inputs);
+        Assert.True(sink.IsDefault);
+    }
+
+    [Fact]
+    public void The_right_side_can_be_none_for_a_mono_sink()
+    {
+        var session = NewSession();
+        session.AddSink(); // AN1 / AN2
+        for (var i = 0; i < 11; i++)
+        {
+            session.CyclePlayback(1, +1); // AN2 → … → ADAT8 → none
+        }
+
+        Assert.Equal([Output.AN1], session.CurrentSink!.Playback);
+    }
+
+    [Fact]
+    public void A_channel_used_twice_is_a_problem_before_writing()
+    {
+        var session = NewSession();
+        session.AddSink(); // AN1 / AN2
+        Assert.Empty(session.Problems);
+        session.CyclePlayback(1, -1); // right: AN1 as well
+        Assert.NotEmpty(session.Problems);
+        Assert.Equal(GeneratedFileState.Unknown, session.FileState);
+    }
+
+    [Fact]
+    public void A_mono_input_and_a_pair_with_it_replace_each_other()
+    {
+        var session = NewSession();
+        session.AddSource(); // Mic 1
+        session.ToggleInput(new InputFeed(Input.AS1));
+        session.ToggleInput(new InputFeed(Input.AS1, Input.AS2));
+        Assert.Equal([new InputFeed(Input.AN1), new InputFeed(Input.AS1, Input.AS2)], session.CurrentSource!.Inputs);
+
+        session.ToggleInput(new InputFeed(Input.AN1));
+        Assert.Equal([new InputFeed(Input.AS1, Input.AS2)], session.CurrentSource!.Inputs);
+    }
+
+    [Fact]
+    public void Only_one_default_per_kind()
+    {
+        var session = NewSession();
+        session.AddSink();
+        session.ToggleDefault();
+        session.AddSink();
+        session.ToggleDefault();
+        Assert.Equal([false, true], session.Profile.Sinks.Select(s => s.IsDefault));
+    }
+
+    [Fact]
+    public void Writing_refuses_while_an_old_file_creates_the_same_node()
+    {
+        File.WriteAllText(Path.Combine(_host.ConfigDir, "10-default-sink.conf"), "node.name = \"default_stereo_sink\"");
+        File.WriteAllText(ConfigFile, """
+            [[pipewire.sink]]
+            name = "desktop"
+            playback = ["pcm-an2", "pcm-ph4"]
+            node_name = "default_stereo_sink"
+            """);
+        var session = NewSession();
+        Assert.Single(session.Conflicts);
+        Assert.False(session.Write());
+        Assert.Contains("10-default-sink.conf", session.Message);
+        Assert.False(File.Exists(session.FilePath));
+    }
+
+    [Fact]
+    public void Writing_refuses_an_invalid_profile_and_a_missing_babyface()
+    {
+        var session = NewSession();
+        session.AddSource();
+        session.ToggleInput(new InputFeed(Input.AN1)); // no inputs left
+        Assert.False(session.Write());
+        Assert.Contains("no inputs", session.Message);
+
+        session.ToggleInput(new InputFeed(Input.AN2));
+        _host.Nodes.Clear();
+        Assert.False(session.Write());
+        Assert.Contains("plugged in", session.Message);
+    }
+
+    [Fact]
+    public void Running_devices_are_seen()
+    {
+        var session = NewSession();
+        session.AddSink();
+        session.Write();
+        Assert.False(session.IsRunning(session.CurrentSink!));
+        _host.Nodes.Add("bbfmix.output");
+        session.Refresh();
+        Assert.True(session.IsRunning(session.CurrentSink!));
+    }
+
+    [Fact]
+    public void The_mixer_chain_shows_where_a_sink_ends_up()
+    {
+        _model.SetMix(Source.FromPlayback(Output.AN2), OutputPair.Phones, new Mix(0, -100), PanLaw.ConstantPower);
+        File.WriteAllText(ConfigFile, """
+            [[pipewire.sink]]
+            name = "desktop"
+            playback = ["pcm-an2", "pcm-ph4"]
+            """);
+        var session = NewSession();
+        var chain = session.MixerChain(session.CurrentSink!);
+        Assert.Equal("PCM AN2 (AUX1) → Phones 0.0 dB L100", chain[0]);
+        Assert.Equal("PCM PH4 (AUX3) → not routed in the mixer", chain[1]);
+    }
+
+    [Fact]
+    public void Revert_and_restart()
+    {
+        var session = NewSession();
+        session.AddSink();
+        session.Revert();
+        Assert.Empty(session.Profile.Sinks);
+        Assert.False(session.IsChanged);
+        session.RestartPipeWire();
+        Assert.Equal(1, _host.Restarts);
+    }
+
+    [Fact]
+    public void The_mixer_and_the_routing_screen_keep_each_others_config()
+    {
+        var mixer = new MixerSession(_model, new SessionOptions
+        {
+            PanLaw = PanLaw.ConstantPower,
+            Presets = new PresetStore(Path.Combine(_dir.FullName, "presets")),
+            SyncFile = Path.Combine(_dir.FullName, "sync.json"),
+            ConfigFile = ConfigFile,
+        });
+        var routing = NewSession();
+
+        routing.AddSink();
+        routing.Write();
+        mixer.Select(Source.FromInput(Input.ADAT3));
+        mixer.ToggleHidden(); // saves config.toml after the routing screen did
+
+        var config = BbfmixConfig.Load(ConfigFile);
+        Assert.Single(config.PipeWire.Sinks);
+        Assert.Equal(["adat3"], config.Hidden);
+    }
+}

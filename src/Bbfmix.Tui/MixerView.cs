@@ -1,5 +1,7 @@
 using System.Text;
 using Bbfmix.Core.Babyface;
+using Bbfmix.Core.Hotplug;
+using Bbfmix.Core.PipeWire;
 using Bbfmix.Core.Session;
 using Terminal.Gui.Drawing;
 using Terminal.Gui.Input;
@@ -13,7 +15,7 @@ namespace Bbfmix.Tui;
 /// level bar and pan, the selected row's settings, a status line and the key help. Overlays (preset
 /// picker, prompts, help) are modes of this view, so every key goes through one place.
 /// </summary>
-internal sealed class MixerView : View
+internal sealed partial class MixerView : View
 {
     private enum Mode
     {
@@ -23,6 +25,16 @@ internal sealed class MixerView : View
         SaveName,
         Confirm,
         Help,
+        EditDevice,
+        DescribeDevice,
+        ViewFile,
+    }
+
+    private enum Screen
+    {
+        Mixer,
+        Routing,
+        Setup,
     }
 
     // Columns of a row, left to right. The bar takes what is left.
@@ -53,9 +65,11 @@ internal sealed class MixerView : View
     private int _barWidth;
     private int _panX;
 
-    public MixerView(MixerSession session, Action quit)
+    public MixerView(MixerSession session, RoutingSession routing, HotplugSetup? hotplug, Action quit)
     {
         _session = session;
+        _routing = routing;
+        _hotplug = hotplug;
         _quit = quit;
         CanFocus = true;
         Width = Dim.Fill();
@@ -93,9 +107,22 @@ internal sealed class MixerView : View
         }
 
         DrawTitle(width);
-        DrawTabs(width);
-        DrawRows(width, height);
-        DrawBottom(width, height);
+        switch (_screen)
+        {
+            case Screen.Routing:
+                DrawScreenTabs(width);
+                DrawRouting(width, height);
+                break;
+            case Screen.Setup:
+                DrawScreenTabs(width);
+                DrawSetup(width, height);
+                break;
+            default:
+                DrawTabs(width);
+                DrawRows(width, height);
+                DrawBottom(width, height);
+                break;
+        }
 
         switch (_mode)
         {
@@ -113,6 +140,15 @@ internal sealed class MixerView : View
                 break;
             case Mode.Help:
                 DrawBox(width, height, "Keys", HelpLines);
+                break;
+            case Mode.EditDevice:
+                DrawDeviceEditor(width, height);
+                break;
+            case Mode.ViewFile:
+                DrawFileView(width, height);
+                break;
+            case Mode.DescribeDevice:
+                DrawBox(width, height, "Name", ["Name shown in apps:", "", "> " + _input + "▏", "", "Enter set   Esc cancel"]);
                 break;
         }
 
@@ -389,7 +425,7 @@ internal sealed class MixerView : View
         }
 
         SetAttribute(Fg(Color.Gray));
-        const string keys = "↑↓ row  ←→ level  ⇧←→ or , . pan  + add  m mute  s solo  Tab/1-6 mix  p presets  A all  ? help  q quit";
+        const string keys = "↑↓ row  ←→ level  ⇧←→ or , . pan  + add  m mute  s solo  Tab/1-6 mix  p presets  r routing  ? help  q quit";
         const string shortKeys = "←→ level  , . pan  + add  m mute  s solo  Tab mix  p presets  ? help  q quit";
         AddStr(1, y + 3, Fit(keys.Length <= width - 2 ? keys : shortKeys, width - 2));
     }
@@ -512,6 +548,8 @@ internal sealed class MixerView : View
         "v  a  e         48V, PAD (mics), sensitivity (lines)",
         "h  H            hide a channel from the add list / show hidden channels",
         "p               presets: apply, save",
+        "r               routing: virtual PipeWire devices",
+        "S               setup: hotplug and PipeWire status",
         "q  Ctrl+C       quit",
         "",
         "Mouse: click a tab, click or scroll on a bar or the pan.",
@@ -529,7 +567,15 @@ internal sealed class MixerView : View
         {
             return _mode switch
             {
-                Mode.Mixer => MixerKey(key),
+                Mode.Mixer => _screen switch
+                {
+                    Screen.Routing => RoutingKey(key),
+                    Screen.Setup => SetupKey(key),
+                    _ => MixerKey(key),
+                },
+                Mode.EditDevice => EditDeviceKey(key),
+                Mode.DescribeDevice => DescribeKey(key),
+                Mode.ViewFile => FileViewKey(key),
                 Mode.Presets => PresetKey(key),
                 Mode.AddSource => AddKey(key),
                 Mode.SaveName => SaveNameKey(key),
@@ -674,9 +720,17 @@ internal sealed class MixerView : View
         {
             _mode = Mode.Help;
         }
+        else if (ch == 'r')
+        {
+            ShowRouting();
+        }
+        else if (ch == 'S')
+        {
+            ShowSetup();
+        }
         else if (ch == 'q' || key == Key.Esc)
         {
-            _quit();
+            Quit();
         }
         else
         {
@@ -858,7 +912,7 @@ internal sealed class MixerView : View
 
     protected override bool OnMouseEvent(Mouse mouse)
     {
-        if (_mode != Mode.Mixer || mouse.Position is not { } position)
+        if (_mode != Mode.Mixer || _screen != Screen.Mixer || mouse.Position is not { } position)
         {
             return false;
         }

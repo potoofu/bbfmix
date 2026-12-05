@@ -33,6 +33,24 @@ public static partial class PipeWireSystem
     /// <summary>Finds the Babyface's nodes in the running PipeWire.</summary>
     public static BabyfaceNodes FindBabyface() => FindBabyface(RunPwDump());
 
+    /// <summary>The names of all nodes in <c>pw-dump</c> output.</summary>
+    public static IReadOnlySet<string> RunningNodeNames(string pwDumpJson)
+    {
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        using var doc = JsonDocument.Parse(pwDumpJson);
+        foreach (var item in doc.RootElement.EnumerateArray())
+        {
+            if (item.TryGetProperty("type", out var type) && type.GetString() == "PipeWire:Interface:Node"
+                && item.TryGetProperty("info", out var info) && info.TryGetProperty("props", out var props)
+                && props.TryGetProperty("node.name", out var name) && name.GetString() is { } nodeName)
+            {
+                names.Add(nodeName);
+            }
+        }
+
+        return names;
+    }
+
     /// <summary>
     /// Finds the Babyface's playback and capture nodes in <c>pw-dump</c> output. They must be in the
     /// "Pro Audio" profile, where the 12 channels are AUX0 .. AUX11; other profiles have fewer and
@@ -76,7 +94,7 @@ public static partial class PipeWireSystem
     [GeneratedRegex(@"^alsa_(output|input)\.usb-RME_Babyface_Pro")]
     private static partial Regex BabyfacePattern();
 
-    private static string RunPwDump()
+    internal static string RunPwDump()
     {
         try
         {

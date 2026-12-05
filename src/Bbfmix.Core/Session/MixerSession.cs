@@ -219,14 +219,14 @@ public sealed class MixerSession : IDisposable
         }
 
         var hidden = IsHidden(source);
-        _config = _config with
+        var changed = TryUpdateConfig(config => config with
         {
             Hidden = hidden
-                ? [.. _config.Hidden.Where(k => !string.Equals(k, source.Key, StringComparison.OrdinalIgnoreCase))]
-                : [.. _config.Hidden, source.Key],
-        };
+                ? [.. config.Hidden.Where(k => !string.Equals(k, source.Key, StringComparison.OrdinalIgnoreCase))]
+                : [.. config.Hidden.Where(k => !string.Equals(k, source.Key, StringComparison.OrdinalIgnoreCase)), source.Key],
+        });
 
-        if (!TrySaveConfig())
+        if (!changed)
         {
             return;
         }
@@ -653,8 +653,7 @@ public sealed class MixerSession : IDisposable
 
         if (!_options.IsFake)
         {
-            _config = _config with { ActivePreset = name };
-            if (!TrySaveConfig())
+            if (!TryUpdateConfig(config => config with { ActivePreset = name }))
             {
                 return;
             }
@@ -704,8 +703,7 @@ public sealed class MixerSession : IDisposable
 
         if (!_options.IsFake && _config.ActivePreset != name)
         {
-            _config = _config with { ActivePreset = name };
-            TrySaveConfig();
+            TryUpdateConfig(config => config with { ActivePreset = name });
         }
 
         ActivePreset = name;
@@ -754,14 +752,30 @@ public sealed class MixerSession : IDisposable
 
     // Helpers
 
-    private bool TrySaveConfig()
+    /// <summary>
+    /// Changes config.toml: re-reads it, applies <paramref name="change"/> and saves, so settings
+    /// changed elsewhere meanwhile (the routing screen's profile, for example) are kept.
+    /// </summary>
+    private bool TryUpdateConfig(Func<BbfmixConfig, BbfmixConfig> change)
     {
+        _config = change(_config);
         if (_options.ConfigFile is null)
         {
             return true;
         }
 
-        return Try(() => _config.Save(_options.ConfigFile));
+        try
+        {
+            var updated = change(BbfmixConfig.Load(_options.ConfigFile));
+            updated.Save(_options.ConfigFile);
+            _config = updated;
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ConfigException)
+        {
+            Fail(ex.Message);
+            return false;
+        }
     }
 
     private bool Try(Action action)

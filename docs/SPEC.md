@@ -255,13 +255,20 @@ prompts, help) are modes, so all keys go through one place. Choices made:
       `pw generate` refuses while another file in `pipewire.conf.d` creates the
       same node names, and never overwrites a file it didn't write.
       `pw remove` deletes it again.
-- [ ] Routing screen in the TUI (`r`), an editor rather than a read-only view:
+- [x] Routing screen in the TUI (`r`), an editor rather than a read-only view:
       add or rename virtual sinks and sources, pick their Babyface channels,
       set the defaults, see the generated file and a diff, and apply it. Apply
       asks first, because reloading PipeWire briefly interrupts all audio.
       Show each virtual device's whole chain, PipeWire and mixer together
       (for example "Desktop → PCM AN2/PH4 → Phones mix").
-- [ ] Setup screen in the TUI for hotplug:
+      Done as: a list of outputs and inputs, ● when the node runs in PipeWire,
+      the mixer chain under each output; Enter opens an editor (name, left and
+      right channel or mono, default, inputs), `v` shows the file or the diff,
+      `w` writes and then offers the restart. Unsaved edits are kept when
+      leaving the screen; quitting asks. With `--fake` it edits a copy of
+      config.toml and a config folder in the state folder.
+- [x] Setup screen in the TUI for hotplug (`S`), also showing the Babyface's
+      PipeWire nodes, the generated file's state and conflicting old files:
       - Status: user service installed and enabled, udev rule installed and the
         same as bbfmix's copy, and the last run with what it applied (from the
         journal).
