@@ -150,9 +150,10 @@ neighbouring value (for example gain 29, then 30). Switches (48V, PAD, S/PDIF)
 and the clock are never toggled this way.
 
 `alsa-restore` also writes the saved ALSA state on plug-in. The service waits
-2 seconds before applying, so bbfmix normally runs last. **Unverified** until
-tested with a real replug: that the user manager starts the service from the
-udev tag, and that 2 seconds is enough.
+2 seconds before applying, so bbfmix normally runs last. Verified with a real
+replug (2026-12-05): the user manager started the service from the udev tag,
+it applied 288 controls about 3 seconds after plug-in, and afterwards no route
+was broken and the state was known. Only one replug has been tested.
 
 ## Milestones
 
@@ -200,7 +201,7 @@ udev tag, and that 2 seconds is enough.
       bbfmix writes only even volumes, and refuses or skips broken routes.
 - [x] With the user: make the Babyface's values in `asound.state` even,
       replug, and apply `desktop` (2026-12-05: no broken routes, state known).
-- [ ] With the user: install hotplug and test a replug.
+- [x] With the user: install hotplug and test a replug (2026-12-05).
 - [ ] Report the kernel bug upstream (or send a patch).
 
 ### M3: TUI
