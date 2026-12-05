@@ -244,7 +244,21 @@ prompts, help) are modes, so all keys go through one place. Choices made:
       `target.object`, `audio.position` and `stream.dont-remix = true`, and
       `priority.session` for the default. Device matched by name, not serial.
 - [ ] `pw generate --dry-run` shows the file and a diff against the current one.
-- [ ] Routing screen in the TUI.
+- [ ] Routing screen in the TUI (`r`), an editor rather than a read-only view:
+      add or rename virtual sinks and sources, pick their Babyface channels,
+      set the defaults, see the generated file and a diff, and apply it. Apply
+      asks first, because reloading PipeWire briefly interrupts all audio.
+      Show each virtual device's whole chain, PipeWire and mixer together
+      (for example "Desktop → PCM AN2/PH4 → Phones mix").
+- [ ] Setup screen in the TUI for hotplug:
+      - Status: user service installed and enabled, udev rule installed and the
+        same as bbfmix's copy, and the last run with what it applied (from the
+        journal).
+      - Install or update the user part, as `install-hotplug` does.
+      - Show the `sudo` lines for the udev rule to copy; the TUI never runs
+        sudo itself.
+      - Warn when the service runs a bbfmix that no longer exists (for example
+        a development build that was moved).
 - [ ] Migrate the user's setup: replace the link script,
       its two systemd services and its four PipeWire
       files. Done together with the user, one step at
