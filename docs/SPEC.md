@@ -259,6 +259,10 @@ prompts, help) are modes, so all keys go through one place. Choices made:
       `pw generate` refuses while another file in `pipewire.conf.d` creates the
       same node names, and never overwrites a file it didn't write.
       `pw remove` deletes it again.
+- [x] Setting the defaults: `priority.session` loses to a default the user
+      once picked (see hardware.md), so after a restart bbfmix waits for the
+      default devices' nodes and sets them with `wpctl set-default`. Done by
+      `pw restart` and the Routing screen's restart (`P`, or after `w`).
 - [x] Routing screen in the TUI (`R`), an editor rather than a read-only view:
       add or rename virtual sinks and sources, pick their Babyface channels,
       set the defaults, see the generated file and a diff, and apply it. Apply

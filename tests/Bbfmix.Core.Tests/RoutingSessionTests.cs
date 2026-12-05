@@ -41,6 +41,14 @@ public sealed class RoutingSessionTests : IDisposable
 
         public int Restarts { get; private set; }
 
+        public int Pauses { get; private set; }
+
+        public List<int> Defaults { get; } = [];
+
+        public void SetDefault(int nodeId) => Defaults.Add(nodeId);
+
+        public void Pause() => Pauses++;
+
         public string Dump() => "[" + string.Join(",", Nodes.Select((n, i) =>
             $$$"""{"id": {{{i}}}, "type": "PipeWire:Interface:Node", "info": {"props": {"node.name": "{{{n}}}"} } }""")) + "]";
 
@@ -212,6 +220,66 @@ public sealed class RoutingSessionTests : IDisposable
         Assert.False(session.IsChanged);
         session.RestartPipeWire();
         Assert.Equal(1, _host.Restarts);
+    }
+
+    [Fact]
+    public void A_restart_makes_the_profiles_defaults_the_defaults()
+    {
+        File.WriteAllText(ConfigFile, """
+            [[pipewire.sink]]
+            name = "desktop"
+            playback = ["pcm-an2", "pcm-ph4"]
+            default = true
+
+            [[pipewire.sink]]
+            name = "music"
+            playback = ["pcm-as1", "pcm-as2"]
+
+            [[pipewire.source]]
+            name = "mic"
+            description = "Microphone"
+            inputs = ["an1"]
+            default = true
+            """);
+        _host.Nodes.AddRange(["bbfmix.music", "bbfmix.desktop", "bbfmix.mic"]); // ids 2, 3, 4
+        var session = NewSession();
+
+        session.RestartPipeWire();
+        Assert.Equal([3, 4], _host.Defaults);
+        Assert.False(session.MessageIsError);
+        Assert.Contains("\"Microphone\" is the default input", session.Message);
+    }
+
+    [Fact]
+    public void A_default_that_does_not_show_up_is_reported_after_waiting()
+    {
+        File.WriteAllText(ConfigFile, """
+            [[pipewire.sink]]
+            name = "desktop"
+            playback = ["pcm-an2", "pcm-ph4"]
+            default = true
+            """);
+        var session = NewSession();
+
+        session.RestartPipeWire();
+        Assert.Equal(1, _host.Restarts);
+        Assert.Empty(_host.Defaults);
+        Assert.Equal(PipeWireDefaults.Attempts, _host.Pauses);
+        Assert.True(session.MessageIsError);
+        Assert.Contains("bbfmix.desktop did not show up", session.Message);
+    }
+
+    [Fact]
+    public void Unsaved_edits_do_not_change_the_defaults()
+    {
+        var session = NewSession();
+        session.AddSink();
+        session.ToggleDefault(); // not written
+        _host.Nodes.Add("bbfmix.output");
+
+        session.RestartPipeWire();
+        Assert.Empty(_host.Defaults);
+        Assert.Equal("PipeWire restarted.", session.Message);
     }
 
     [Fact]

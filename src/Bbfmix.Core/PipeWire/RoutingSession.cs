@@ -16,6 +16,12 @@ public interface IPipeWireHost
 
     /// <summary>Restarts PipeWire so it loads its config again. Interrupts all audio briefly.</summary>
     void Restart();
+
+    /// <summary>Makes a node the default sink or source (<c>wpctl set-default</c>); WirePlumber saves it.</summary>
+    void SetDefault(int nodeId);
+
+    /// <summary>Waits a little, while PipeWire starts up.</summary>
+    void Pause();
 }
 
 public sealed class SystemPipeWireHost : IPipeWireHost
@@ -31,6 +37,86 @@ public sealed class SystemPipeWireHost : IPipeWireHost
         {
             throw new IOException($"Restarting PipeWire failed: {result.Error.Trim()}");
         }
+    }
+
+    public void SetDefault(int nodeId)
+    {
+        var result = SystemCommands.Run("wpctl", "set-default", nodeId.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        if (!result.Ok)
+        {
+            throw new IOException($"wpctl set-default {nodeId} failed: {(result.Error + result.Output).Trim()}");
+        }
+    }
+
+    public void Pause() => Thread.Sleep(500);
+}
+
+/// <summary>
+/// Makes the profile's default sink and source the defaults in WirePlumber. Needed because
+/// <c>priority.session</c> only counts until a user has picked a default: WirePlumber's saved
+/// choice wins over it, and when the saved device is gone it falls back to an older saved one
+/// rather than to the highest priority (seen on hardware, see hardware.md).
+/// </summary>
+public static class PipeWireDefaults
+{
+    /// <summary>How often to look for the nodes after a restart, <see cref="IPipeWireHost.Pause"/> apart.</summary>
+    public const int Attempts = 20;
+
+    /// <summary>
+    /// Waits for the default devices' nodes (they appear a moment after a restart), then sets them.
+    /// Returns a sentence for the user. Throws <see cref="IOException"/> when a node doesn't appear or
+    /// wpctl fails.
+    /// </summary>
+    public static string Apply(IPipeWireHost host, PipeWireProfile profile)
+    {
+        var wanted = new List<(string NodeName, string Description, bool IsSink)>();
+        if (profile.Sinks.FirstOrDefault(s => s.IsDefault) is { } sink)
+        {
+            wanted.Add((sink.NodeName, sink.Description, true));
+        }
+
+        if (profile.Sources.FirstOrDefault(s => s.IsDefault) is { } source)
+        {
+            wanted.Add((source.NodeName, source.Description, false));
+        }
+
+        if (wanted.Count == 0)
+        {
+            return "";
+        }
+
+        IReadOnlyDictionary<string, int> ids = new Dictionary<string, int>();
+        for (var attempt = 0; attempt < Attempts; attempt++)
+        {
+            try
+            {
+                ids = PipeWireSystem.NodeIds(host.Dump());
+            }
+            catch (Exception ex) when (ex is PipeWireException or IOException or System.Text.Json.JsonException)
+            {
+                // PipeWire is still starting.
+            }
+
+            if (wanted.All(w => ids.ContainsKey(w.NodeName)))
+            {
+                break;
+            }
+
+            host.Pause();
+        }
+
+        var missing = wanted.Where(w => !ids.ContainsKey(w.NodeName)).Select(w => w.NodeName).ToList();
+        if (missing.Count > 0)
+        {
+            throw new IOException($"{string.Join(" and ", missing)} did not show up in PipeWire, so the default was not set. Is the Babyface plugged in?");
+        }
+
+        foreach (var (nodeName, _, _) in wanted)
+        {
+            host.SetDefault(ids[nodeName]);
+        }
+
+        return string.Join(" ", wanted.Select(w => $"\"{w.Description}\" is the default {(w.IsSink ? "output" : "input")}."));
     }
 }
 
@@ -395,12 +481,23 @@ public sealed partial class RoutingSession(BabyfaceModel model, PanLaw panLaw, s
         try
         {
             host.Restart();
-            Say("PipeWire restarted.");
         }
         catch (IOException ex)
         {
             Fail(ex.Message);
+            return;
         }
+
+        try
+        {
+            Say(("PipeWire restarted. " + PipeWireDefaults.Apply(host, _saved)).Trim());
+        }
+        catch (IOException ex)
+        {
+            Fail("PipeWire restarted, but: " + ex.Message);
+        }
+
+        Refresh();
     }
 
     private static string ProfileText(PipeWireProfile profile)
@@ -427,18 +524,40 @@ public sealed partial class RoutingSession(BabyfaceModel model, PanLaw panLaw, s
 /// For <c>--fake</c>: a Babyface that is always in PipeWire, a config folder in bbfmix's state
 /// folder instead of the real one, and a restart that does nothing.
 /// </summary>
-public sealed class FakePipeWireHost(string configDir) : IPipeWireHost
+public sealed partial class FakePipeWireHost(string configDir) : IPipeWireHost
 {
     public string ConfigDir { get; } = configDir;
 
-    public string Dump() => """
-        [
-          {"id": 1, "type": "PipeWire:Interface:Node", "info": {"props": {"node.name": "alsa_output.usb-RME_Babyface_Pro_fake-00.pro-output-0"}}},
-          {"id": 2, "type": "PipeWire:Interface:Node", "info": {"props": {"node.name": "alsa_input.usb-RME_Babyface_Pro_fake-00.pro-input-0"}}}
-        ]
-        """;
+    /// <summary>The fake Babyface, plus the nodes the generated file creates, as if PipeWire had loaded it.</summary>
+    public string Dump()
+    {
+        var names = new List<string>
+        {
+            "alsa_output.usb-RME_Babyface_Pro_fake-00.pro-output-0",
+            "alsa_input.usb-RME_Babyface_Pro_fake-00.pro-input-0",
+        };
+        var file = Path.Combine(ConfigDir, PipeWireConfig.FileName);
+        if (File.Exists(file))
+        {
+            names.AddRange(FakeNodeName().Matches(File.ReadAllText(file)).Select(m => m.Groups[1].Value));
+        }
+
+        return "[" + string.Join(",", names.Select((n, i) =>
+            $$"""{"id": {{i + 1}}, "type": "PipeWire:Interface:Node", "info": {"props": {"node.name": "{{n}}"} } }""")) + "]";
+    }
 
     public void Restart()
     {
     }
+
+    public void SetDefault(int nodeId)
+    {
+    }
+
+    public void Pause()
+    {
+    }
+
+    [GeneratedRegex(@"node\.name\s*=\s*""([^""]+)""")]
+    private static partial Regex FakeNodeName();
 }

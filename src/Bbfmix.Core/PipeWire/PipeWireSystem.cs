@@ -34,21 +34,26 @@ public static partial class PipeWireSystem
     public static BabyfaceNodes FindBabyface() => FindBabyface(RunPwDump());
 
     /// <summary>The names of all nodes in <c>pw-dump</c> output.</summary>
-    public static IReadOnlySet<string> RunningNodeNames(string pwDumpJson)
+    public static IReadOnlySet<string> RunningNodeNames(string pwDumpJson) =>
+        NodeIds(pwDumpJson).Keys.ToHashSet(StringComparer.Ordinal);
+
+    /// <summary>The id of each node in <c>pw-dump</c> output, by node name.</summary>
+    public static IReadOnlyDictionary<string, int> NodeIds(string pwDumpJson)
     {
-        var names = new HashSet<string>(StringComparer.Ordinal);
+        var ids = new Dictionary<string, int>(StringComparer.Ordinal);
         using var doc = JsonDocument.Parse(pwDumpJson);
         foreach (var item in doc.RootElement.EnumerateArray())
         {
             if (item.TryGetProperty("type", out var type) && type.GetString() == "PipeWire:Interface:Node"
                 && item.TryGetProperty("info", out var info) && info.TryGetProperty("props", out var props)
-                && props.TryGetProperty("node.name", out var name) && name.GetString() is { } nodeName)
+                && props.TryGetProperty("node.name", out var name) && name.GetString() is { } nodeName
+                && item.TryGetProperty("id", out var id) && id.TryGetInt32(out var nodeId))
             {
-                names.Add(nodeName);
+                ids[nodeName] = nodeId;
             }
         }
 
-        return names;
+        return ids;
     }
 
     /// <summary>

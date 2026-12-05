@@ -8,13 +8,14 @@ namespace Bbfmix;
 /// <summary><c>bbfmix pw ...</c>: the PipeWire config generated from config.toml's [pipewire] profile.</summary>
 internal static class PipeWireCommands
 {
-    public const string RestartCommand = "systemctl --user restart pipewire pipewire-pulse wireplumber";
+    public const string RestartCommand = "bbfmix pw restart";
 
     public static Command Build()
     {
         var command = new Command("pw", "Virtual PipeWire devices from config.toml's [pipewire] profile.");
         command.Subcommands.Add(BuildGenerate());
         command.Subcommands.Add(BuildRemove());
+        command.Subcommands.Add(BuildRestart());
         return command;
     }
 
@@ -112,6 +113,37 @@ internal static class PipeWireCommands
 
             File.Delete(path);
             Console.WriteLine($"Deleted {path}. Restart PipeWire to drop its devices:\n  {RestartCommand}");
+        }));
+        return command;
+    }
+
+    private static Command BuildRestart()
+    {
+        var command = new Command("restart",
+            "Restart PipeWire (pipewire, pipewire-pulse, wireplumber) so it loads the generated file, then make the " +
+            "profile's default devices the defaults. Briefly interrupts all audio.");
+        command.SetAction(_ => Cli.Run(() =>
+        {
+            var host = new SystemPipeWireHost();
+            host.Restart();
+            Console.WriteLine("PipeWire restarted.");
+            if (!File.Exists(PipeWireSystem.ConfigFile))
+            {
+                return; // no virtual devices loaded, so no defaults to set
+            }
+
+            try
+            {
+                var said = PipeWireDefaults.Apply(host, Cli.LoadConfig().PipeWire);
+                if (said.Length > 0)
+                {
+                    Console.WriteLine(said);
+                }
+            }
+            catch (IOException ex)
+            {
+                throw new IOException("The default devices were not set: " + ex.Message, ex);
+            }
         }));
         return command;
     }
