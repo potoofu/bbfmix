@@ -47,7 +47,7 @@ The device has a routing matrix in hardware. Every output gets its own mix of:
 The matrix is the only place that decides what is heard on each output. A
 playback channel does not reach any output unless the matrix routes it there.
 
-### ALSA control names (316 controls)
+### ALSA control names (314 mixer controls)
 
 | Control | Name pattern | Count | Type and range |
 |---------|--------------|------:|----------------|
@@ -62,7 +62,10 @@ playback channel does not reach any output unless the matrix routes it there.
 | Clock | `Sample Clock Source` | 1 | enum: `AutoSync`, `Internal` |
 | S/PDIF | `IEC958 Switch` (optical out), `IEC958 Pro Mask`, `IEC958 Emphasis` | 3 | boolean |
 
-Plus two read-only PCM channel-map controls, which bbfmix ignores.
+Plus two read-only PCM channel-map controls (316 in total), which bbfmix
+ignores. The full list, as captured from the device, is in
+`tests/Bbfmix.Core.Tests/Fixtures/babyface-controls.txt`; a test checks that
+bbfmix's generated names match it exactly.
 
 Example: `PCM-AN2-PH3 Playback Volume` is "computer playback channel AN2
 (`playback_AUX1`) into the left headphone output".
@@ -72,10 +75,14 @@ Example: `PCM-AN2-PH3 Playback Volume` is "computer playback channel AN2
 - **Routes and `Main-Out`:** linear gain. `0` = −∞ (off), `32768` = 0 dB
   (unity), `65536` = +6 dB (the maximum). dB = 20·log10(value / 32768).
   The driver has no dB metadata (no TLV), so ALSA tools show raw numbers.
+  Being linear, low levels are coarse: −60 dB is raw 33, one step ≈ 0.26 dB;
+  raw 1 is −90.3 dB.
 - **Line gain:** 0–18 = 0 to +9 dB in 0.5 dB steps.
-- **Mic gain:** 0–65, which matches RME's 0–65 dB range in 1 dB steps.
-  **Unverified.** The kernel's encoding looks non-monotonic between 59 and 60;
-  check by ear before relying on values ≥ 60.
+- **Mic gain:** 0–65 = 0 to +65 dB in 1 dB steps. Verified 2026-12-05 by
+  measuring the noise of the unconnected Mic 2 input while stepping its gain:
+  the noise rises 1 dB per step from about 36 up to 65, with no jump at 60 or
+  at 64–65 (where the kernel's encoding changes). Below about 30 the converter's
+  own noise hides the preamp, so low steps couldn't be measured this way.
 
 ### Pan
 
@@ -96,23 +103,58 @@ centre both sides were at full level. bbfmix will use a configurable pan law
   at boot and on plug-in, which hides this most of the time.
 - **Front-panel changes are invisible.** Turning the knob or using the buttons
   on the device changes nothing the kernel can see.
-- **Change events work for software writes.** A successful write returns 1, so
-  ALSA notifies every subscriber (`snd_ctl_subscribe_events`). Any app that
-  listens stays in sync with `amixer`, `alsactl restore` and other tools.
-  Writing the same value again sends nothing and causes no event.
+- **Change events work for software writes** (verified 2026-12-05). A
+  successful write returns 1, so ALSA notifies every subscriber
+  (`snd_ctl_subscribe_events`). `bbfmix monitor` saw writes from `amixer` and
+  from bbfmix itself. Writing the same value again sends nothing to the device
+  and causes no event.
 - **Resume** re-sends the cached values after suspend.
 
 Consequence for bbfmix: on plug-in and at startup, write the full active preset
 to the device so the cache matches reality. Until then, show state as "unknown".
 
-### Kernel quirk: `Main-Out` reads 1 on a fresh device (unverified)
+### Kernel quirk: `Main-Out` always reads back with bit 0 set
 
-The `Main-Out` controls use mixer indices 992–1003. Index bit 9 overlaps the
-value field in the kernel's cache, so a fresh `Main-Out` reads back as `1`
-instead of `0`, writing `1` is treated as "no change", and resume may re-send
-an even value as value + 1. All `Main-Out` values reading `1` on this machine
-match that. To verify in milestone 1: what level does a fresh `Main-Out`
-really have, and what changes when it is written?
+The `Main-Out` controls use mixer indices 992–1003. Index bit 9 overlaps bit 0
+of the value in the kernel's cache, so reads return `value | 1`. Verified on
+the device (2026-12-05, on the unused `Main-Out ADAT3`):
+
+| Write | Reads back | Event / sent to device |
+|------:|-----------:|------------------------|
+| (fresh) | 1 | – |
+| 1 | 1 | no: equals the cached 1 |
+| 0 | 1 | yes |
+| 16384 | 16385 | yes |
+| 16385 | 16385 | no: equals the cached 16385 |
+
+The value sent to the device is the one written, not the cached one, so writes
+of even values reach the device correctly. Resume re-sends `value | 1`, which is
+inaudibly different.
+
+How bbfmix deals with it: it only writes even values to `Main-Out` and clears
+bit 0 when reading. A `Main-Out` that reads exactly 1 is shown as "unknown".
+
+**What a fresh `Main-Out` means in practice:** on this machine every `Main-Out`
+reads 1, and `/var/lib/alsa/asound.state` stores 1, so `alsa-restore` never
+sends anything (writing 1 is "no change"). The device therefore runs on its own
+output levels, and the phones are clearly not at −90 dB.
+
+**`Main-Out` and the front-panel knob are the same setting; the last change
+wins** (listening test on the phones, 2026-12-05):
+1. Writing `Main-Out PH3` = −20 dB made the left phones side clearly quieter.
+2. Turning the phones knob afterwards changed both sides and set the left side
+   back to the same level as the right: the knob overwrote the −20 dB.
+
+Consequences:
+- After any knob turn, the kernel's `Main-Out` value is stale, and nothing can
+  tell (front-panel changes are invisible).
+- **Danger at boot:** whatever `Main-Out` value is cached at shutdown is saved
+  to `asound.state`, and `alsa-restore` sends it on the next boot or plug-in,
+  overriding the knob. A loud value saved there would be loud at the next boot.
+- bbfmix therefore leaves output levels to the knob by default: presets don't
+  include `Main-Out`, and the hotplug apply never writes it. `bbfmix set
+  <out> level` stays available for outputs without a knob (S/PDIF, ADAT) and
+  for anyone who wants it.
 
 ## Inspecting by hand
 

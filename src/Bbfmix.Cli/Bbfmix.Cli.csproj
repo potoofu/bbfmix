@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>bbfmix</AssemblyName>
+    <RootNamespace>Bbfmix.Cli</RootNamespace>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="System.CommandLine" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Bbfmix.Core\Bbfmix.Core.csproj" />
+    <ProjectReference Include="..\Bbfmix.Tui\Bbfmix.Tui.csproj" />
+  </ItemGroup>
+
+</Project>

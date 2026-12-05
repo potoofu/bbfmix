@@ -67,9 +67,12 @@ tests/
 - **State confidence**: each control is `Known` (written by bbfmix or seen in a
   change event since startup) or `Unknown` (only the kernel cache, which may not
   match the device). The TUI shows unknown values differently.
-- **Presets**: a complete description of the mixer (all routes, output levels,
-  input settings), stored as TOML. Applying a preset writes every control, so
-  afterwards everything is `Known`.
+- **Presets**: a complete description of the mixer (all routes and input
+  settings), stored as TOML. Applying a preset writes every control it
+  contains, so afterwards those are `Known`. Output levels (`Main-Out`) are left
+  out by default, because they are the same setting as the front-panel knob and
+  writing them overrides it (see hardware.md). A preset may opt in to output
+  levels for outputs the user names.
 
 ### Files
 
@@ -84,18 +87,23 @@ tests/
 
 ```
 bbfmix                        start the TUI
-bbfmix dump [--raw]           all controls, in dB or raw
+bbfmix cards                  list sound cards
+bbfmix dump [--raw] [--all]   all controls, in dB or raw
 bbfmix get <control>
-bbfmix set <out> <source> <level> [--pan <-100..100>]
+bbfmix set <out> <source> <level> [--pan <-100..100>] [--allow-boost]
+bbfmix set <out> level <level>
 bbfmix set <input> gain|48v|pad|sens <value>
+bbfmix set clock autosync|internal
+bbfmix set spdif-optical|spdif-pro|spdif-emphasis on|off
 bbfmix monitor                print changes as they happen
 bbfmix preset list|save|apply|show|diff <name>
 bbfmix pw generate [--dry-run]
 bbfmix install-hotplug        udev rule + systemd user unit (prints what it does)
 ```
 
-Every command takes `--card <id>` (default: first card named "Babyface Pro")
-and `--fake` (use the in-memory backend).
+Every command takes `--card <id>` (default: first card named "Babyface Pro"),
+`--fake` (use the simulated backend) and `--pan-law constant-power|balance`
+(until the config file exists in M2).
 
 ### TUI layout (sketch)
 
@@ -131,22 +139,32 @@ it and wins.
 ## Milestones
 
 ### M0: scaffolding
-- [ ] Solution with the four projects; `dotnet build` and `dotnet test` pass.
-- [ ] `bbfmix --version` runs.
-- [ ] `.editorconfig` rules enforced in build (warnings as errors in Core).
+- [x] Solution with the four projects; `dotnet build` and `dotnet test` pass.
+- [x] `bbfmix --version` runs.
+- [x] `.editorconfig` rules enforced in build (warnings as errors in Core).
 
 ### M1: hardware layer and basic commands
-- [ ] P/Invoke bindings for the `snd_ctl_*` functions needed: open by card id,
+- [x] P/Invoke bindings for the `snd_ctl_*` functions needed: open by card id,
       list elements, read/write integer, boolean and enum values, subscribe to
-      events, read events, poll descriptors.
-- [ ] Find the card by name; `--card` override.
-- [ ] `BabyfaceModel` with all 316 controls typed and named.
-- [ ] dB ↔ raw conversion and pan law, unit-tested.
-- [ ] `dump`, `get`, `set`, `monitor`.
-- [ ] `FakeMixerBackend` and `--fake`.
-- [ ] On hardware (with the user, after a backup): confirm `Main-Out` behaviour,
-      mic gain steps around 60, and that change events arrive for writes made
-      by `amixer`.
+      events, read events (`snd_ctl_wait` on a second, non-blocking handle
+      instead of poll descriptors).
+- [x] Find the card by name; `--card` override; `bbfmix cards`.
+- [x] `BabyfaceModel` with all 314 mixer controls typed and named, checked
+      against a control list captured from the real device.
+- [x] dB ↔ raw conversion and pan law, unit-tested.
+- [x] `dump`, `get`, `set`, `monitor`. `set` refuses levels above 0 dB without
+      `--allow-boost`.
+- [x] `FakeMixerBackend` and `--fake` (state kept in
+      `~/.local/state/bbfmix/fake-mixer.json`).
+- [x] Read-only commands tried on the real device: `cards`, `dump`, `get`,
+      `monitor` (starts and stops cleanly on Ctrl+C).
+- [x] On hardware, after a backup (2026-12-05): first `set` on the real
+      device (ADAT routes), change events in `monitor` for writes from `amixer`
+      and bbfmix, `Main-Out` read-back quirk (handled in the model), mic gain
+      steps up to 65. State afterwards was identical to the backup.
+- [x] Listening test with the user on the phones (2026-12-05): `Main-Out` is
+      the same setting as the front-panel knob, last change wins. Output levels
+      stay with the knob by default (see hardware.md).
 
 ### M2: presets and hotplug
 - [ ] TOML preset format; `preset save|apply|list|show|diff`.

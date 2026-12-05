@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Bbfmix.Cli/Bbfmix.Cli.csproj" />
+    <Project Path="src/Bbfmix.Core/Bbfmix.Core.csproj" />
+    <Project Path="src/Bbfmix.Tui/Bbfmix.Tui.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Bbfmix.Core.Tests/Bbfmix.Core.Tests.csproj" />
+  </Folder>
+</Solution>

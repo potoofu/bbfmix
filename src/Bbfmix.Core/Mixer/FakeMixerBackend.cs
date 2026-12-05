@@ -1,0 +1,111 @@
+using System.Text.Json;
+using Bbfmix.Core.Babyface;
+
+namespace Bbfmix.Core.Mixer;
+
+/// <summary>
+/// In-memory <see cref="IMixerBackend"/> with exactly the Babyface Pro's controls.
+/// Behaves like the kernel driver: every value starts at 0, writing the same value again
+/// is not a change, and every real change raises <see cref="ControlChanged"/> once
+/// monitoring has started. Like the kernel, <c>Main-Out</c> controls read back with bit 0
+/// set (so a fresh one reads 1). Can optionally keep its state in a JSON file between runs.
+/// </summary>
+public sealed class FakeMixerBackend : IMixerBackend
+{
+    private readonly Lock _lock = new();
+    private readonly Dictionary<string, ControlInfo> _controls;
+    private readonly Dictionary<string, long> _values;
+    private readonly string? _statePath;
+    private bool _monitoring;
+
+    public string CardId => "Fake";
+
+    public string CardName => "Babyface Pro (fake)";
+
+    public IReadOnlyList<ControlInfo> Controls { get; }
+
+    public event EventHandler<ControlChangedEventArgs>? ControlChanged;
+
+    /// <param name="statePath">If set, values are loaded from and saved to this file.</param>
+    public FakeMixerBackend(string? statePath = null)
+    {
+        Controls = ControlNames.AllDefinitions;
+        _controls = Controls.ToDictionary(c => c.Name, StringComparer.Ordinal);
+        _values = Controls.ToDictionary(c => c.Name, _ => 0L, StringComparer.Ordinal);
+        _statePath = statePath;
+
+        if (statePath is not null && File.Exists(statePath))
+        {
+            var saved = JsonSerializer.Deserialize<Dictionary<string, long>>(File.ReadAllText(statePath)) ?? [];
+            foreach (var (name, value) in saved)
+            {
+                if (_controls.TryGetValue(name, out var info) && value >= info.Min && value <= info.Max)
+                {
+                    _values[name] = value;
+                }
+            }
+        }
+    }
+
+    public bool HasControl(string name) => _controls.ContainsKey(name);
+
+    public long Read(string name)
+    {
+        lock (_lock)
+        {
+            return _values.TryGetValue(name, out var value) ? Cached(name, value) : throw new MixerException($"Unknown control \"{name}\"");
+        }
+    }
+
+    public void Write(string name, long value)
+    {
+        if (!_controls.TryGetValue(name, out var info))
+        {
+            throw new MixerException($"Unknown control \"{name}\"");
+        }
+
+        if (value < info.Min || value > info.Max)
+        {
+            throw new MixerException($"Value {value} is out of range for \"{name}\" ({info.Min}..{info.Max})");
+        }
+
+        bool changed;
+        lock (_lock)
+        {
+            changed = Cached(name, _values[name]) != value;
+            _values[name] = value;
+        }
+
+        if (changed && _monitoring)
+        {
+            ControlChanged?.Invoke(this, new ControlChangedEventArgs(name));
+        }
+    }
+
+    public void StartMonitoring() => _monitoring = true;
+
+    // The kernel stores Main-Out values next to an index whose bit 9 overlaps the value's
+    // bit 0, so reads (and the "did it change" check) see value | 1.
+    private static long Cached(string name, long value) => ControlNames.IsOutputLevel(name) ? value | 1 : value;
+
+    public void Save()
+    {
+        if (_statePath is null)
+        {
+            return;
+        }
+
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(_statePath))!);
+        string json;
+        lock (_lock)
+        {
+            json = JsonSerializer.Serialize(_values.Where(kv => kv.Value != 0).ToDictionary(), new JsonSerializerOptions { WriteIndented = true });
+        }
+
+        var temp = _statePath + ".tmp";
+        File.WriteAllText(temp, json);
+        File.Move(temp, _statePath, overwrite: true);
+    }
+
+    public void Dispose() => Save();
+}
