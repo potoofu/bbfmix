@@ -230,3 +230,34 @@ alsactl restore -f ~/bbf-backup.state Pro12345678
 
 (`Pro12345678` is this unit's card id from `/proc/asound/cards`. Other units
 have a different serial.)
+
+## PipeWire findings
+
+Seen on the development machine (PipeWire with WirePlumber, systemd user
+services), 2026-12-05.
+
+- `pw-link` links die with the node: a replug creates a new Babyface node, so
+  links made by a script at login are gone until the script runs again. A
+  loopback with `target.object` is relinked by WirePlumber on its own;
+  confirmed with a replug.
+- Loopbacks with `node.dont-fallback = true` were gone after two replugs, while
+  one without it survived. Likely cause, **unverified**: with dont-fallback, a
+  loopback whose target disappears destroys itself. A PipeWire restart brings
+  them back.
+- A mono feed (`[ MONO ]`) into a stereo loopback is linked to both FL and FR,
+  so the upmix works at the graph level.
+- WirePlumber's saved default (`~/.local/state/wireplumber/default-nodes`)
+  beats `priority.session`. When the saved node is gone (for example after
+  renaming it), WirePlumber takes the first available entry of its default
+  history (`default.configured.audio.sink.N`), not the node with the highest
+  `priority.session`, so apps can end up on another card.
+- The configured defaults live in PipeWire's "default" metadata
+  (`default.configured.audio.sink` = `{"name": …}`), which `pw-metadata -n
+  default` lists; `wpctl set-default` and `pactl set-default-sink` write the
+  same key. bbfmix writes it with `pw-metadata`; `bbfmix pw restart` restarted
+  PipeWire, found both nodes and set both defaults within 0.7 s.
+  **Unverified**: that WirePlumber saves a value written this way to
+  `default-nodes` (it does for wpctl and pactl).
+- `wireplumber.service` and `pipewire-pulse.service` have
+  `BindsTo=pipewire.service`. The pulse server runs as its own process, so it
+  doesn't show up in `pw-dump`; its socket is `$XDG_RUNTIME_DIR/pulse/native`.

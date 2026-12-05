@@ -9,3 +9,4 @@ TestResults/
 .vscode/
 *.state
 CLAUDE.local.md
+docs/hardware.local.md

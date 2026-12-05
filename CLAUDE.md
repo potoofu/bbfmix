@@ -5,9 +5,10 @@ replacement for bbfpromix plus the user's PipeWire link scripts.
 
 - Plan, design and milestones: [docs/SPEC.md](docs/SPEC.md). Work milestone by
   milestone and tick off items as they are done.
-- Device and driver facts, and the user's current audio setup:
-  [docs/hardware.md](docs/hardware.md). Add new findings there, and mark
-  anything not confirmed on hardware as unverified.
+- Device and driver facts: [docs/hardware.md](docs/hardware.md). Add new
+  findings there, and mark anything not confirmed on hardware as unverified.
+  The user's own setup and migration notes are in `docs/hardware.local.md`
+  (not in git, like `CLAUDE.local.md`); keep personal details out of the repo.
 
 ## Stack
 
