@@ -50,12 +50,15 @@ public sealed class MixerSession : IDisposable
     public const double LevelBigStep = 6;
     public const double PanStep = 10;
 
+    /// <summary>The level a source gets when added to a mix with <see cref="AddSource"/>.</summary>
+    public const double AddLevelDb = -20;
+
     private readonly SessionOptions _options;
     private readonly Dictionary<(OutputPair, Source), Mix> _muted = [];
     private readonly Dictionary<OutputPair, (Source Source, Dictionary<Source, Mix> Others)> _solo = [];
     private BbfmixConfig _config;
     private OutputPair _pair;
-    private int _selected;
+    private MixerRow _current = MixerRow.OutputLevel;
     private volatile bool _stale = true;
     private bool _dirty;
     private int _brokenCount;
@@ -71,6 +74,7 @@ public sealed class MixerSession : IDisposable
         ActivePreset = marker is not null && _status.State == SyncState.Known ? marker.Preset : _config.ActivePreset;
         LoadActivePreset();
         _pair = VisiblePairs.FirstOrDefault(OutputPair.Main);
+        _current = Rows[0];
         Model.Backend.ControlChanged += OnControlChanged;
     }
 
@@ -109,53 +113,105 @@ public sealed class MixerSession : IDisposable
         get => _pair;
         set
         {
-            var source = CurrentRow?.Source;
             _pair = value;
-            SelectSourceOrClamp(source);
+
+            // Keep the same source selected if it is in the new mix; an off source isn't carried over.
+            if (_current.Source is { } source && !IsInMix(source))
+            {
+                _current = MixerRow.OutputLevel; // first, so Rows no longer lists the old source
+                _current = Rows[0];
+            }
         }
     }
 
-    /// <summary>Also show channels hidden in config.toml.</summary>
+    /// <summary>Also show channels hidden in config.toml (in <see cref="ShowAll"/> and <see cref="OffSources"/>).</summary>
     public bool ShowHidden { get; private set; }
 
     public void ToggleShowHidden()
     {
-        var source = CurrentRow?.Source;
         ShowHidden = !ShowHidden;
-        SelectSourceOrClamp(source);
         Say(ShowHidden ? "Showing hidden channels (marked ~). Press h on a row to hide or unhide it." : "Hidden channels are hidden again.");
+    }
+
+    /// <summary>List every source in every mix, not just the ones routed to it.</summary>
+    public bool ShowAll { get; private set; }
+
+    public void ToggleShowAll()
+    {
+        ShowAll = !ShowAll;
+        Say(ShowAll ? "Showing every source, also those that are off in this mix." : "Showing only the sources routed to this mix.");
     }
 
     public bool IsHidden(Source source) => IsHidden(source.Key);
 
     private bool IsHidden(string key) => _config.Hidden.Contains(key, StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>The rows of the current mix: inputs, then playback channels, then the output level.</summary>
+    /// <summary>
+    /// The source is part of the current mix: on, or turned off by this session's mute or solo
+    /// (so it can be brought back).
+    /// </summary>
+    public bool IsInMix(Source source) =>
+        !double.IsNegativeInfinity(MixOf(source).LevelDb)
+        || _muted.ContainsKey((_pair, source))
+        || (_solo.TryGetValue(_pair, out var solo) && solo.Others.ContainsKey(source));
+
+    /// <summary>
+    /// The rows of the current mix: the sources in it (inputs first, then playback channels), then
+    /// the output level. With <see cref="ShowAll"/>, every source that isn't hidden. The selected
+    /// source stays listed until another row is selected, so turning it off doesn't make it vanish.
+    /// </summary>
     public IReadOnlyList<MixerRow> Rows =>
     [
-        .. Channels.AllSources.Where(s => ShowHidden || !IsHidden(s)).Select(s => new MixerRow(s)),
+        .. Channels.AllSources
+            .Where(s => s == _current.Source || IsInMix(s) || (ShowAll && (ShowHidden || !IsHidden(s))))
+            .Select(s => new MixerRow(s)),
         MixerRow.OutputLevel,
     ];
 
+    /// <summary>Sources not in the current mix, for adding one.</summary>
+    public IReadOnlyList<Source> OffSources =>
+        [.. Channels.AllSources.Where(s => !IsInMix(s) && (ShowHidden || !IsHidden(s)))];
+
     public int Selected
     {
-        get => Math.Clamp(_selected, 0, Rows.Count - 1);
-        set => _selected = Math.Clamp(value, 0, Rows.Count - 1);
+        get
+        {
+            var rows = Rows;
+            var index = rows.ToList().IndexOf(_current);
+            return index >= 0 ? index : 0;
+        }
+        set
+        {
+            var rows = Rows;
+            _current = rows[Math.Clamp(value, 0, rows.Count - 1)];
+        }
     }
 
-    public MixerRow? CurrentRow => Rows.Count == 0 ? null : Rows[Selected];
+    public MixerRow CurrentRow => _current;
 
-    private void SelectSourceOrClamp(Source? source)
+    /// <summary>Selects a source, also one that is off in this mix (it is listed while selected).</summary>
+    public void Select(Source source) => _current = new MixerRow(source);
+
+    /// <summary>Routes a source into the current mix at <see cref="AddLevelDb"/>, centred, and selects it.</summary>
+    public void AddSource(Source source)
     {
-        var rows = Rows;
-        var index = source is null ? -1 : rows.ToList().FindIndex(r => r.Source == source);
-        _selected = index >= 0 ? index : Math.Clamp(_selected, 0, rows.Count - 1);
+        _current = new MixerRow(source);
+        if (IsInMix(source))
+        {
+            Say($"{source.Label} is already in this mix.");
+            return;
+        }
+
+        if (SetMix(source, new Mix(Math.Min(AddLevelDb, MaxDb), 0)))
+        {
+            Say($"Added {source.Label} at {Levels.FormatDb(AddLevelDb)}. Turn it down to off to remove it.");
+        }
     }
 
     /// <summary>Hides the selected source (or shows it again) in every mix, and saves that in config.toml.</summary>
     public void ToggleHidden()
     {
-        if (CurrentRow?.Source is not { } source)
+        if (CurrentRow.Source is not { } source)
         {
             Fail("The output level can't be hidden.");
             return;
@@ -174,14 +230,9 @@ public sealed class MixerSession : IDisposable
             return;
         }
 
-        if (!hidden && !ShowHidden)
-        {
-            _selected = Math.Min(_selected, Rows.Count - 1);
-        }
-
         Say(hidden
             ? $"{source.Label} is shown again."
-            : $"{source.Label} is hidden. Press H to show hidden channels.");
+            : $"{source.Label} is hidden: it is left out of the add list and the full list. Press H to show hidden channels.");
     }
 
     // Levels and pan
@@ -202,10 +253,7 @@ public sealed class MixerSession : IDisposable
 
     public void ChangeLevel(double step)
     {
-        if (CurrentRow is not { } row)
-        {
-            return;
-        }
+        var row = CurrentRow;
 
         if (row.IsOutputLevel)
         {
@@ -254,10 +302,7 @@ public sealed class MixerSession : IDisposable
     /// <summary>Sets the selected row's level (mouse click on a bar). Capped at <see cref="MaxDb"/>.</summary>
     public void SetLevel(double db)
     {
-        if (CurrentRow is not { } row)
-        {
-            return;
-        }
+        var row = CurrentRow;
 
         db = Math.Min(db, MaxDb);
         if (row.IsOutputLevel)
@@ -273,7 +318,7 @@ public sealed class MixerSession : IDisposable
 
     public void ChangePan(double step)
     {
-        if (CurrentRow?.Source is not { } source)
+        if (CurrentRow.Source is not { } source)
         {
             Fail("The output level has no pan.");
             return;
@@ -295,7 +340,7 @@ public sealed class MixerSession : IDisposable
 
     public void SetPan(double pan)
     {
-        if (CurrentRow?.Source is not { } source)
+        if (CurrentRow.Source is not { } source)
         {
             return;
         }
@@ -340,7 +385,7 @@ public sealed class MixerSession : IDisposable
 
     public void ToggleMute()
     {
-        if (CurrentRow?.Source is not { } source)
+        if (CurrentRow.Source is not { } source)
         {
             Fail("Only sources can be muted.");
             return;
@@ -382,14 +427,14 @@ public sealed class MixerSession : IDisposable
                 }
             }
 
-            if (CurrentRow?.Source is not { } next || next == solo.Source)
+            if (CurrentRow.Source is not { } next || next == solo.Source)
             {
                 Say("Solo off.");
                 return;
             }
         }
 
-        if (CurrentRow?.Source is not { } source)
+        if (CurrentRow.Source is not { } source)
         {
             Fail("Only sources can be soloed.");
             return;
@@ -435,7 +480,7 @@ public sealed class MixerSession : IDisposable
 
     /// <summary>The selected input when it has settings (AN1, AN2, IN3, IN4).</summary>
     public Input? SelectedInput =>
-        CurrentRow?.Source is { Kind: SourceKind.Input } source && ControlNames.Gain(source.AsInput) is not null
+        CurrentRow.Source is { Kind: SourceKind.Input } source && ControlNames.Gain(source.AsInput) is not null
             ? source.AsInput
             : null;
 

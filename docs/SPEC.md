@@ -124,7 +124,7 @@ Every command takes `--card <id>` (default: first card named "Babyface Pro"),
     PH3/4          ████████████████████    0.0 dB   stereo
   ─────────────────────────────────────────────────────────────────────────────
   Gain XLR1 +32 dB   PAD off   48V on    │  Out PH3/4 ███████████░░░  -6.0 dB
-  ↑↓ select  ←→ level  ⇧←→ pan  m mute  s solo  [ ] gain  p presets  ? help
+  ↑↓ select  ←→ level  ⇧←→ pan  + add  m mute  s solo  [ ] gain  p presets  ? help
 ```
 
 - One tab per output pair. Unused channels can be hidden in config.
@@ -216,6 +216,11 @@ was broken and the state was known. Only one replug has been tested.
 How it is built: `MixerSession` (Core, unit tested) holds the state and every
 action; `MixerView` (Tui) is one hand-drawn view whose overlays (presets,
 prompts, help) are modes, so all keys go through one place. Choices made:
+- A tab lists only the sources routed to that output pair (plus ones muted or
+  soloed out by bbfmix), then the output level. `+` adds a source at −20 dB
+  from a list of the others; turning a source down to off removes it once
+  another row is selected. `A` lists every source, as in TotalMix. (Changed
+  after the user found the full 24-row list confusing.)
 - Every source is a mono row with level and pan, as in `dump`. No stereo rows:
   the desktop mix uses PCM AN2 hard left and PCM PH4 hard right, which is not a
   stereo pair.
@@ -224,8 +229,9 @@ prompts, help) are modes, so all keys go through one place. Choices made:
 - An unknown output level (the knob) starts at −40 dB when first changed, so
   the first keypress can't make it loud.
 - 48V asks for confirmation. Mute remembers the level; solo is undone on quit.
-- `h` hides a channel in config.toml's `hidden`; output pairs can be hidden
-  there too (`adat34`, …).
+- `h` hides a channel in config.toml's `hidden`: it is left out of the add list
+  and the full list (a hidden source that is routed is still shown). Output
+  pairs can be hidden there too (`adat34`, …).
 - Applying a preset from the TUI writes everything (`--resync`) when the state
   is unknown. Saving over a preset keeps its output levels and the gains the
   kernel can't see.

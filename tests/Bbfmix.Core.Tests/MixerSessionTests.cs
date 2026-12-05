@@ -42,16 +42,101 @@ public sealed class MixerSessionTests : IDisposable
         AllowBoost = allowBoost,
     });
 
-    private static void Select(MixerSession session, Source source) =>
-        session.Selected = session.Rows.ToList().FindIndex(r => r.Source == source);
+    private static void Select(MixerSession session, Source source) => session.Select(source);
 
     [Fact]
-    public void Rows_are_all_sources_then_the_output_level()
+    public void Rows_are_the_routed_sources_then_the_output_level()
+    {
+        _model.SetMix(PcmPh3, OutputPair.Phones, new Mix(0, -100), PanLaw.ConstantPower);
+        _model.SetMix(In4, OutputPair.Phones, new Mix(-12, 0), PanLaw.ConstantPower);
+        using var session = NewSession();
+
+        Assert.Equal([MixerRow.OutputLevel], session.Rows); // Main: nothing routed
+        session.Pair = OutputPair.Phones;
+        Assert.Equal([new MixerRow(In4), new MixerRow(PcmPh3), MixerRow.OutputLevel], session.Rows);
+        Assert.Equal(22, session.OffSources.Count);
+
+        session.ToggleShowAll();
+        Assert.Equal(25, session.Rows.Count);
+    }
+
+    [Fact]
+    public void A_source_turned_off_stays_listed_until_another_row_is_selected()
+    {
+        _model.SetMix(In4, OutputPair.Phones, new Mix(-59, 0), PanLaw.ConstantPower);
+        using var session = NewSession();
+        session.Pair = OutputPair.Phones;
+        Select(session, In4);
+
+        session.ChangeLevel(-MixerSession.LevelStep);
+        session.ChangeLevel(-MixerSession.LevelStep);
+        Assert.True(double.IsNegativeInfinity(session.MixOf(In4).LevelDb));
+        Assert.Contains(new MixerRow(In4), session.Rows);
+
+        session.Selected++;
+        Assert.True(session.CurrentRow.IsOutputLevel);
+        Assert.DoesNotContain(new MixerRow(In4), session.Rows);
+    }
+
+    [Fact]
+    public void Adding_a_source_routes_it_and_selects_it()
     {
         using var session = NewSession();
-        Assert.Equal(25, session.Rows.Count);
-        Assert.Equal(An1, session.Rows[0].Source);
-        Assert.True(session.Rows[^1].IsOutputLevel);
+        session.Pair = OutputPair.Phones;
+        session.AddSource(In4);
+
+        Assert.Equal(MixerSession.AddLevelDb, session.MixOf(In4).LevelDb, 1);
+        Assert.Equal(0, session.MixOf(In4).Pan, 1);
+        Assert.Equal(new MixerRow(In4), session.CurrentRow);
+        Assert.DoesNotContain(In4, session.OffSources);
+
+        session.SetLevel(-6);
+        session.AddSource(In4); // already there: unchanged
+        Assert.Equal(-6, session.MixOf(In4).LevelDb, 1);
+    }
+
+    [Fact]
+    public void Muted_and_soloed_out_sources_stay_listed()
+    {
+        _model.SetMix(In4, OutputPair.Phones, new Mix(-12, 0), PanLaw.ConstantPower);
+        _model.SetMix(PcmPh3, OutputPair.Phones, new Mix(0, -100), PanLaw.ConstantPower);
+        using var session = NewSession();
+        session.Pair = OutputPair.Phones;
+
+        Select(session, In4);
+        session.ToggleMute();
+        Select(session, PcmPh3);
+        Assert.Contains(new MixerRow(In4), session.Rows); // muted
+
+        Select(session, In4);
+        session.ToggleMute();
+        Select(session, PcmPh3);
+        session.ToggleSolo();
+        Assert.True(double.IsNegativeInfinity(session.MixOf(In4).LevelDb));
+        Assert.Contains(new MixerRow(In4), session.Rows); // off because of the solo
+    }
+
+    [Fact]
+    public void Switching_mix_does_not_carry_an_off_source_over()
+    {
+        _model.SetMix(In4, OutputPair.Phones, new Mix(-12, 0), PanLaw.ConstantPower);
+        _model.SetMix(In4, OutputPair.Main, new Mix(-6, 0), PanLaw.ConstantPower);
+        _model.SetMix(PcmPh3, OutputPair.Phones, new Mix(0, -100), PanLaw.ConstantPower);
+        using var session = NewSession();
+        session.Pair = OutputPair.Phones;
+
+        Select(session, In4);
+        session.Pair = OutputPair.Main;
+        Assert.Equal(new MixerRow(In4), session.CurrentRow); // routed there too: kept
+
+        session.Pair = OutputPair.Phones;
+        Select(session, PcmPh3);
+        session.Pair = OutputPair.Main;
+        Assert.Equal(new MixerRow(In4), session.CurrentRow); // PH3 is off in Main: first row instead
+        Assert.DoesNotContain(new MixerRow(PcmPh3), session.Rows);
+
+        session.Pair = OutputPair.Adat78; // nothing routed: In4 must not come along
+        Assert.Equal([MixerRow.OutputLevel], session.Rows);
     }
 
     [Fact]
@@ -222,20 +307,32 @@ public sealed class MixerSessionTests : IDisposable
     }
 
     [Fact]
-    public void Hiding_a_source_saves_config_and_removes_its_row()
+    public void Hidden_sources_are_left_out_of_the_add_list_and_the_full_list()
     {
         using var session = NewSession();
         Select(session, In4);
         session.ToggleHidden();
-
-        Assert.DoesNotContain(session.Rows, r => r.Source == In4);
         Assert.Contains("in4", BbfmixConfig.Load(ConfigFile).Hidden);
 
+        Select(session, An1);
+        session.ToggleShowAll();
+        Assert.DoesNotContain(In4, session.OffSources);
+        Assert.DoesNotContain(session.Rows, r => r.Source == In4);
+
         session.ToggleShowHidden();
+        Assert.Contains(In4, session.OffSources);
         Assert.Contains(session.Rows, r => r.Source == In4);
         Select(session, In4);
         session.ToggleHidden();
         Assert.Empty(BbfmixConfig.Load(ConfigFile).Hidden);
+    }
+
+    [Fact]
+    public void A_hidden_source_that_is_routed_is_still_listed()
+    {
+        _model.SetMix(In4, OutputPair.Main, new Mix(-12, 0), PanLaw.ConstantPower);
+        using var session = NewSession(config: new BbfmixConfig { Hidden = ["in4"] });
+        Assert.Contains(new MixerRow(In4), session.Rows);
     }
 
     [Fact]

@@ -19,6 +19,7 @@ internal sealed class MixerView : View
     {
         Mixer,
         Presets,
+        AddSource,
         SaveName,
         Confirm,
         Help,
@@ -40,6 +41,7 @@ internal sealed class MixerView : View
     private Mode _mode = Mode.Mixer;
     private int _scroll;
     private int _presetIndex;
+    private int _addIndex;
     private string _input = "";
     private string _confirmText = "";
     private Action? _confirmed;
@@ -99,6 +101,9 @@ internal sealed class MixerView : View
         {
             case Mode.Presets:
                 DrawPresetPicker(width, height);
+                break;
+            case Mode.AddSource:
+                DrawAddPicker(width, height);
                 break;
             case Mode.SaveName:
                 DrawBox(width, height, "Save preset", ["Name (a-z, 0-9, -, _):", "", "> " + _input + "▏", "", "Enter save   Esc cancel"]);
@@ -192,6 +197,12 @@ internal sealed class MixerView : View
         // Display lines: section headings and rows.
         var rows = _session.Rows;
         var lines = new List<(string? Heading, int Row)>();
+        if (rows.Count == 1)
+        {
+            lines.Add(($"Nothing is routed to {Channels.Label(_session.Pair)}. Press + to add a source.", -2));
+            lines.Add(("", -2));
+        }
+
         string? section = null;
         for (var i = 0; i < rows.Count; i++)
         {
@@ -223,8 +234,8 @@ internal sealed class MixerView : View
             var (heading, row) = lines[_scroll + i];
             if (heading is not null)
             {
-                SetAttribute(Fg(Color.Cyan));
-                AddStr(1, y, heading);
+                SetAttribute(Fg(row == -2 ? Color.Gray : Color.Cyan));
+                AddStr(1, y, Fit(heading, width - 2));
                 continue;
             }
 
@@ -286,7 +297,8 @@ internal sealed class MixerView : View
             var (left, right) = _session.OutputLevel;
             var (outLeft, outRight) = Channels.Outputs(_session.Pair);
             name = "Level";
-            key = $"{Channels.Name(outLeft)}/{Channels.Name(outRight)}".ToLowerInvariant();
+            string leftName = Channels.Name(outLeft), rightName = Channels.Name(outRight);
+            key = (leftName[..^1] == rightName[..^1] ? $"{leftName}/{rightName[^1]}" : $"{leftName}/{rightName}").ToLowerInvariant();
             if (left is null && right is null)
             {
                 db = double.NegativeInfinity;
@@ -377,18 +389,14 @@ internal sealed class MixerView : View
         }
 
         SetAttribute(Fg(Color.Gray));
-        const string keys = "↑↓ row  ←→ level  ⇧←→ or , . pan  m mute  s solo  Tab/1-6 mix  p presets  h hide  ? help  q quit";
-        const string shortKeys = "←→ level  , . pan  m mute  s solo  Tab mix  p presets  ? help  q quit";
+        const string keys = "↑↓ row  ←→ level  ⇧←→ or , . pan  + add  m mute  s solo  Tab/1-6 mix  p presets  A all  ? help  q quit";
+        const string shortKeys = "←→ level  , . pan  + add  m mute  s solo  Tab mix  p presets  ? help  q quit";
         AddStr(1, y + 3, Fit(keys.Length <= width - 2 ? keys : shortKeys, width - 2));
     }
 
     private string SettingsLine()
     {
-        if (_session.CurrentRow is not { } row)
-        {
-            return "";
-        }
-
+        var row = _session.CurrentRow;
         if (row.IsOutputLevel)
         {
             var (left, right) = _session.OutputLevel;
@@ -435,12 +443,42 @@ internal sealed class MixerView : View
         DrawBox(width, height, "Presets", lines, highlight: names.Count == 0 ? -1 : _presetIndex);
     }
 
-    private void DrawBox(int width, int height, string title, IReadOnlyList<string> lines, int highlight = -1)
+    private void DrawAddPicker(int width, int height)
+    {
+        var sources = _session.OffSources;
+        var lines = new List<string>();
+        _addIndex = Math.Clamp(_addIndex, 0, Math.Max(0, sources.Count - 1));
+        if (sources.Count == 0)
+        {
+            lines.Add("Every source is in this mix already.");
+        }
+
+        foreach (var source in sources)
+        {
+            lines.Add($"{source.Label,-11} {source.Key}{(_session.IsHidden(source) ? "  ~" : "")}");
+        }
+
+        lines.Add("");
+        lines.Add($"Enter add at {Levels.FormatDb(MixerSession.AddLevelDb)}   Esc close");
+        DrawBox(width, height, $"Add to {Channels.Label(_session.Pair)}", lines, highlight: sources.Count == 0 ? -1 : _addIndex, scrollTo: _addIndex);
+    }
+
+    private void DrawBox(int width, int height, string title, IReadOnlyList<string> lines, int highlight = -1, int scrollTo = 0)
     {
         var inner = Math.Min(width - 6, Math.Max(title.Length + 4, lines.Max(l => l.Length)) + 2);
         var boxHeight = Math.Min(height - 2, lines.Count + 2);
         var x = (width - inner - 2) / 2;
         var y = (height - boxHeight) / 2;
+
+        // Long lists scroll so that line scrollTo is in view; the last two lines (key help) stay.
+        var room = boxHeight - 2;
+        if (lines.Count > room && room > 3)
+        {
+            var listRoom = room - 2;
+            var first = Math.Clamp(scrollTo - listRoom + 1, 0, lines.Count - 2 - listRoom);
+            highlight -= first;
+            lines = [.. lines.Skip(first).Take(listRoom), .. lines.TakeLast(2)];
+        }
 
         SetAttribute(Fg(Color.BrightCyan));
         AddStr(x, y, "┌" + Line($"─ {title} ", inner) + "┐");
@@ -460,17 +498,19 @@ internal sealed class MixerView : View
     private static readonly string[] HelpLines =
     [
         "↑ ↓  k j        select a row",
-        "← →  - +        level -1 / +1 dB (from off, the first step is -60 dB)",
+        "← →  - =        level -1 / +1 dB (from off, the first step is -60 dB)",
         "PgDn PgUp       level -6 / +6 dB",
         "0               set the level to 0 dB",
         "⇧← ⇧→  , .      pan left / right",
         "c               pan to centre",
         "m               mute / unmute (remembers the level)",
         "s               solo: turn the other sources in this mix off / back on",
+        "+               add a source to this mix (turn one down to off to remove it)",
+        "A               list every source, also those that are off in this mix",
         "Tab ⇧Tab 1-6    switch mix (output pair)",
         "[ ]             input gain down / up (Mic 1, Mic 2, Line 3, Line 4)",
         "v  a  e         48V, PAD (mics), sensitivity (lines)",
-        "h  H            hide / unhide this channel, show hidden channels",
+        "h  H            hide a channel from the add list / show hidden channels",
         "p               presets: apply, save",
         "q  Ctrl+C       quit",
         "",
@@ -491,6 +531,7 @@ internal sealed class MixerView : View
             {
                 Mode.Mixer => MixerKey(key),
                 Mode.Presets => PresetKey(key),
+                Mode.AddSource => AddKey(key),
                 Mode.SaveName => SaveNameKey(key),
                 Mode.Confirm => ConfirmKey(key),
                 Mode.Help => CloseOverlay(),
@@ -530,7 +571,7 @@ internal sealed class MixerView : View
         {
             _session.Selected = _session.Rows.Count - 1;
         }
-        else if (key == Key.CursorRight || ch is '+' or '=')
+        else if (key == Key.CursorRight || ch == '=')
         {
             _session.ChangeLevel(MixerSession.LevelStep);
         }
@@ -613,6 +654,15 @@ internal sealed class MixerView : View
         else if (ch == 'H')
         {
             _session.ToggleShowHidden();
+        }
+        else if (ch == '+')
+        {
+            _addIndex = 0;
+            _mode = Mode.AddSource;
+        }
+        else if (ch == 'A')
+        {
+            _session.ToggleShowAll();
         }
         else if (ch == 'p')
         {
@@ -721,6 +771,32 @@ internal sealed class MixerView : View
         {
             _input = "";
             _mode = Mode.SaveName;
+        }
+
+        return true;
+    }
+
+    private bool AddKey(Key key)
+    {
+        var sources = _session.OffSources;
+        var ch = Char(key);
+        if (key == Key.Esc || ch is 'q' or '+')
+        {
+            _mode = Mode.Mixer;
+        }
+        else if (key == Key.CursorUp || ch == 'k')
+        {
+            _addIndex = Math.Max(0, _addIndex - 1);
+        }
+        else if (key == Key.CursorDown || ch == 'j')
+        {
+            _addIndex = Math.Min(sources.Count - 1, _addIndex + 1);
+        }
+        else if (key == Key.Enter && sources.Count > 0)
+        {
+            _mode = Mode.Mixer;
+            _session.ClearMessage();
+            _session.AddSource(sources[_addIndex]);
         }
 
         return true;
