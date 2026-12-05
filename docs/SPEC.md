@@ -211,7 +211,7 @@ was broken and the state was known. Only one replug has been tested.
       watched on the real device.)
 - [x] Preset picker; unsaved-changes marker.
 - [x] Hide unused channels.
-- [ ] With the user: try it on the real device.
+- [x] With the user: try it on the real device (2026-12-05).
 
 How it is built: `MixerSession` (Core, unit tested) holds the state and every
 action; `MixerView` (Tui) is one hand-drawn view whose overlays (presets,
