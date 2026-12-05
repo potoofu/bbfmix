@@ -58,6 +58,8 @@ public static class SystemCommands
 }
 
 /// <summary>What is installed for hotplug, for the Setup screen.</summary>
+/// <param name="ServicePackaged">The service is the one the package installed (no user copy overrides it).</param>
+/// <param name="RulePackaged">The udev rule is the one the package installed (none in /etc overrides it).</param>
 public sealed record HotplugStatus(
     bool ServiceInstalled,
     bool ServiceEnabled,
@@ -65,17 +67,44 @@ public sealed record HotplugStatus(
     string? ServiceProgramMissing,
     bool RuleInstalled,
     bool RuleCurrent,
-    IReadOnlyList<string> LastRun);
+    IReadOnlyList<string> LastRun,
+    bool ServicePackaged = false,
+    bool RulePackaged = false);
 
-/// <summary>Installing and checking the hotplug service and udev rule (see <see cref="HotplugFiles"/>).</summary>
-public sealed class HotplugSetup(BbfmixPaths paths)
+/// <summary>Where the system keeps hotplug files. Replaced in tests.</summary>
+public sealed record HotplugLocations(string EtcRule, string PackagedRule, string PackagedUnit, string? ConfigHome = null)
 {
-    public const string SystemRulePath = "/etc/udev/rules.d/" + HotplugFiles.UdevRuleName;
+    public static HotplugLocations System { get; } = new(
+        "/etc/udev/rules.d/" + HotplugFiles.UdevRuleName,
+        "/usr/lib/udev/rules.d/" + HotplugFiles.UdevRuleName,
+        "/usr/lib/systemd/user/" + HotplugFiles.ServiceName);
+}
 
-    public string UnitPath => Path.Combine(XdgConfigHome(), "systemd", "user", HotplugFiles.ServiceName);
+/// <summary>What <see cref="HotplugSetup.Install"/> did.</summary>
+/// <param name="UnitPath">The user unit written, or null when the package's unit is used.</param>
+/// <param name="RuleCopyPath">bbfmix's copy of the rule for the user to install, or null when the package has one.</param>
+public sealed record HotplugInstall(string? UnitPath, string? RuleCopyPath, bool RemovedOldUnit);
+
+/// <summary>
+/// Installing and checking the hotplug service and udev rule (see <see cref="HotplugFiles"/>).
+/// A package installs both under /usr/lib; then installing only enables the service. Otherwise
+/// bbfmix writes a user unit, and the rule is for the user to install as root: bbfmix never runs sudo.
+/// </summary>
+public sealed class HotplugSetup(BbfmixPaths paths, HotplugLocations? locations = null, Func<string, string[], CommandResult>? run = null)
+{
+    private readonly HotplugLocations _at = locations ?? HotplugLocations.System;
+    private readonly Func<string, string[], CommandResult> _run = run ?? SystemCommands.Run;
+
+    public string SystemRulePath => _at.EtcRule;
+
+    public string UnitPath => Path.Combine(_at.ConfigHome ?? XdgConfigHome(), "systemd", "user", HotplugFiles.ServiceName);
 
     /// <summary>bbfmix's copy of the udev rule, for the user to install as root.</summary>
     public string RulePath => Path.Combine(paths.ConfigDir, HotplugFiles.UdevRuleName);
+
+    public bool HasPackagedUnit => File.Exists(_at.PackagedUnit);
+
+    public bool HasPackagedRule => File.Exists(_at.PackagedRule);
 
     /// <summary>How to start the running bbfmix from a systemd unit: the native binary, or <c>dotnet bbfmix.dll</c>.</summary>
     public static string CommandLine()
@@ -99,44 +128,100 @@ public sealed class HotplugSetup(BbfmixPaths paths)
     public static bool IsDevelopmentBuild(string commandLine) =>
         commandLine.Contains("/bin/Debug/", StringComparison.Ordinal) || commandLine.Contains("/bin/Release/", StringComparison.Ordinal);
 
-    /// <summary>Writes the user service and bbfmix's copy of the rule, reloads systemd and enables the service.</summary>
-    public void Install(string commandLine)
+    /// <summary>
+    /// Sets up the service for <paramref name="commandLine"/> and enables it. When it is the
+    /// packaged bbfmix and the package has the unit, that unit is used (and an old generated user
+    /// copy, which would hide it, removed). Otherwise a user unit is written. bbfmix's copy of the
+    /// rule is written only when the package has none.
+    /// </summary>
+    public HotplugInstall Install(string commandLine)
     {
         Log.Info($"Installing the hotplug service for: {commandLine}");
-        BbfmixPaths.WriteAtomically(UnitPath, HotplugFiles.Service(commandLine));
-        BbfmixPaths.WriteAtomically(RulePath, HotplugFiles.UdevRule);
+        string? unitPath = null;
+        var removed = false;
+        if (HasPackagedUnit && commandLine == HotplugFiles.PackagedCommand)
+        {
+            if (File.Exists(UnitPath) && HotplugFiles.IsGenerated(File.ReadAllText(UnitPath)))
+            {
+                File.Delete(UnitPath);
+                Log.Info($"Deleted {UnitPath}: the package's unit replaces it");
+                removed = true;
+            }
+        }
+        else
+        {
+            BbfmixPaths.WriteAtomically(UnitPath, HotplugFiles.Service(commandLine));
+            unitPath = UnitPath;
+        }
+
+        string? rulePath = null;
+        if (!HasPackagedRule)
+        {
+            BbfmixPaths.WriteAtomically(RulePath, HotplugFiles.UdevRule);
+            rulePath = RulePath;
+        }
+
         Systemctl("daemon-reload");
         Systemctl("enable", HotplugFiles.ServiceName);
+        return new HotplugInstall(unitPath, rulePath, removed);
     }
 
-    /// <summary>The root commands that install the udev rule.</summary>
+    /// <summary>The root commands that install the udev rule; none when the package's or an up-to-date one is in use.</summary>
     public IReadOnlyList<string> RootSteps() =>
-    [
-        $"sudo install -m 644 {RulePath} {SystemRulePath}",
-        "sudo udevadm control --reload",
-    ];
+        File.Exists(_at.EtcRule) ? (File.ReadAllText(_at.EtcRule) == HotplugFiles.UdevRule ? [] : InstallRule())
+        : HasPackagedRule ? []
+        : InstallRule();
 
-    public IReadOnlyList<string> UndoSteps() =>
-    [
-        $"systemctl --user disable {HotplugFiles.ServiceName}",
-        $"rm ~/.config/systemd/user/{HotplugFiles.ServiceName}",
-        $"sudo rm {SystemRulePath} && sudo udevadm control --reload",
-    ];
+    private IReadOnlyList<string> InstallRule() =>
+        [
+            $"sudo install -m 644 {RulePath} {_at.EtcRule}",
+            "sudo udevadm control --reload",
+        ];
+
+    /// <summary>How to undo it all. What the package installed goes away with the package.</summary>
+    public IReadOnlyList<string> UndoSteps()
+    {
+        var steps = new List<string> { $"systemctl --user disable {HotplugFiles.ServiceName}" };
+        if (File.Exists(UnitPath) || !HasPackagedUnit)
+        {
+            steps.Add($"rm {UnitPath}");
+        }
+
+        if (File.Exists(_at.EtcRule) || !HasPackagedRule)
+        {
+            steps.Add($"sudo rm {_at.EtcRule} && sudo udevadm control --reload");
+        }
+
+        if (HasPackagedUnit || HasPackagedRule)
+        {
+            steps.Add("(the package's unit and rule go away when you uninstall the package)");
+        }
+
+        return steps;
+    }
 
     public HotplugStatus Status()
     {
-        var unit = File.Exists(UnitPath) ? File.ReadAllText(UnitPath) : null;
-        string? current = null;
+        var userUnit = File.Exists(UnitPath) ? File.ReadAllText(UnitPath) : null;
+        var packagedUnit = HasPackagedUnit ? File.ReadAllText(_at.PackagedUnit) : null;
+        var unit = userUnit ?? packagedUnit; // a user unit hides the package's
+        string? command = null;
         try
         {
-            current = HotplugFiles.Service(CommandLine());
+            command = CommandLine();
         }
         catch (IOException)
         {
         }
 
+        var current = unit is not null && command is not null
+            && (unit == HotplugFiles.Service(command) || (userUnit is null && command == HotplugFiles.PackagedCommand));
+
         var enabled = unit is not null && TryRun("systemctl", "--user", "is-enabled", HotplugFiles.ServiceName)?.Output.Trim() == "enabled";
-        var rule = File.Exists(SystemRulePath) ? File.ReadAllText(SystemRulePath) : null;
+        var etcRule = File.Exists(_at.EtcRule) ? File.ReadAllText(_at.EtcRule) : null;
+        var ruleCurrent = etcRule is not null
+            ? etcRule == HotplugFiles.UdevRule || etcRule == HotplugFiles.PackagedUdevRule
+            : HasPackagedRule;
         var lastRun = TryRun("journalctl", "--user", "-u", HotplugFiles.ServiceName, "-n", "3", "-o", "short-iso", "--no-pager", "-q") is { Ok: true } journal
             ? journal.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             : [];
@@ -144,11 +229,13 @@ public sealed class HotplugSetup(BbfmixPaths paths)
         return new HotplugStatus(
             unit is not null,
             enabled,
-            unit is not null && unit == current,
+            current,
             unit is null ? null : MissingProgram(unit),
-            rule is not null,
-            rule == HotplugFiles.UdevRule,
-            lastRun);
+            etcRule is not null || HasPackagedRule,
+            ruleCurrent,
+            lastRun,
+            ServicePackaged: userUnit is null && packagedUnit is not null,
+            RulePackaged: etcRule is null && HasPackagedRule);
     }
 
     /// <summary>The program an installed unit runs, if it no longer exists (for example a moved development build).</summary>
@@ -172,11 +259,11 @@ public sealed class HotplugSetup(BbfmixPaths paths)
         return null;
     }
 
-    private static CommandResult? TryRun(string program, params string[] args)
+    private CommandResult? TryRun(string program, params string[] args)
     {
         try
         {
-            return SystemCommands.Run(program, args);
+            return _run(program, args);
         }
         catch (IOException)
         {
@@ -184,9 +271,9 @@ public sealed class HotplugSetup(BbfmixPaths paths)
         }
     }
 
-    private static void Systemctl(params string[] args)
+    private void Systemctl(params string[] args)
     {
-        var result = SystemCommands.Run("systemctl", ["--user", .. args]);
+        var result = _run("systemctl", ["--user", .. args]);
         if (!result.Ok)
         {
             throw new IOException($"systemctl --user {string.Join(' ', args)} failed: {result.Error.Trim()}");

@@ -7,6 +7,10 @@
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <AnalysisLevel>latest</AnalysisLevel>
     <Version>0.1.0</Version>
+    <!-- Symbols inside the dlls: stack traces in the log keep their line numbers, and a single-file publish stays one file. -->
+    <DebugType>embedded</DebugType>
     <Authors>bbfmix contributors</Authors>
+    <PackageLicenseExpression>GPL-3.0-or-later</PackageLicenseExpression>
+    <Copyright>Copyright (C) 2026 Fabian Steinberg</Copyright>
   </PropertyGroup>
 </Project>

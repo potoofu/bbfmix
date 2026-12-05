@@ -562,6 +562,7 @@ internal sealed partial class MixerView
             Add(!status.ServiceInstalled ? "  Service:   ○ not installed: i installs it"
                 : !status.ServiceEnabled ? "  Service:   ⚠ installed but not enabled: i fixes it"
                 : !status.ServiceCurrent ? "  Service:   ● enabled, but for another bbfmix build: i updates it"
+                : status.ServicePackaged ? "  Service:   ● the package's, enabled"
                 : "  Service:   ● installed and enabled",
                 !status.ServiceInstalled || !status.ServiceEnabled ? Color.BrightYellow : status.ServiceCurrent ? Color.BrightGreen : Color.BrightYellow);
             if (status.ServiceProgramMissing is { } missing)
@@ -569,14 +570,19 @@ internal sealed partial class MixerView
                 Add($"  ⚠ The service runs {missing}, which no longer exists: i updates it.", Color.BrightRed);
             }
 
-            if (HotplugSetup.IsDevelopmentBuild(HotplugSetup.CommandLine()))
+            if (HotplugSetup.IsDevelopmentBuild(HotplugSetup.CommandLine()) && _hotplug.HasPackagedUnit)
+            {
+                Add("  Note: this is a development build, and the package's bbfmix is installed too. i makes the", Color.Gray);
+                Add("        service run this build instead (a user unit that hides the package's).", Color.Gray);
+            }
+            else if (HotplugSetup.IsDevelopmentBuild(HotplugSetup.CommandLine()))
             {
                 Add("  Note: this is a development build; the service runs it from the build folder.", Color.Gray);
             }
 
             if (status.RuleInstalled && status.RuleCurrent)
             {
-                Add("  udev rule: ● installed", Color.BrightGreen);
+                Add(status.RulePackaged ? "  udev rule: ● installed by the package" : "  udev rule: ● installed", Color.BrightGreen);
             }
             else
             {
@@ -671,14 +677,19 @@ internal sealed partial class MixerView
         var ch = Char(key);
         if (ch == 'i' && _hotplug is { } hotplug)
         {
-            Confirm($"Install the hotplug service? It writes {hotplug.UnitPath} and enables it, and puts the udev rule in " +
-                $"{hotplug.RulePath} for you to install as root.", () =>
+            var command = HotplugSetup.CommandLine();
+            var usesPackage = hotplug.HasPackagedUnit && command == HotplugFiles.PackagedCommand;
+            Confirm((usesPackage
+                    ? "Enable the package's hotplug service?"
+                    : $"Install the hotplug service? It writes {hotplug.UnitPath} and enables it.") +
+                (hotplug.HasPackagedRule ? "" : $" The udev rule goes to {hotplug.RulePath}, for you to install as root."), () =>
                 {
                     try
                     {
-                        hotplug.Install(HotplugSetup.CommandLine());
+                        var done = hotplug.Install(command);
                         RefreshSetup();
-                        SetupSay("Installed and enabled. Install the udev rule as root for plug-in (see above).");
+                        SetupSay((done.UnitPath is null ? "Enabled the package's service." : "Installed and enabled.") +
+                            (hotplug.RootSteps().Count > 0 ? " Install the udev rule as root for plug-in (see above)." : ""));
                     }
                     catch (IOException ex)
                     {
@@ -694,8 +705,8 @@ internal sealed partial class MixerView
                 "",
                 .. undo.UndoSteps().Select(step => "  " + step),
                 "",
-                "The first two undo what i did (no root needed); the last one",
-                "removes the udev rule you installed as root.",
+                "Lines with sudo remove the udev rule you installed as root;",
+                "the others need no root.",
             ];
             _fileTitle = "Undo hotplug";
             _fileScroll = 0;

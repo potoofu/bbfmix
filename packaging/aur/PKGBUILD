@@ -1,0 +1,48 @@
+# Maintainer: Fabian Steinberg <EMAIL>
+# Before publishing: replace GITHUB_USER and EMAIL, tag v$pkgver, then run updpkgsums.
+pkgname=bbfmix
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='Terminal mixer and PipeWire routing tool for the RME Babyface Pro (FS)'
+arch=('x86_64' 'aarch64')
+url='https://github.com/GITHUB_USER/bbfmix'
+license=('GPL-3.0-or-later')
+# A self-contained .NET build: no .NET runtime needed, only these.
+depends=('alsa-lib' 'gcc-libs' 'glibc')
+makedepends=('dotnet-sdk>=10.0')
+optdepends=(
+  'pipewire: virtual devices (bbfmix pw, the Routing screen)'
+  'wireplumber: connects the virtual devices and keeps the default devices'
+)
+# Stripping breaks .NET single-file bundles; the symbols are embedded already.
+options=('!strip' '!debug')
+install=bbfmix.install
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+sha256sums=('SKIP')
+
+_rid() {
+  case "$CARCH" in
+    x86_64) echo linux-x64 ;;
+    aarch64) echo linux-arm64 ;;
+  esac
+}
+
+build() {
+  cd "$pkgname-$pkgver"
+  export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DOTNET_SKIP_FIRST_TIME_EXPERIENCE=1
+  dotnet publish src/Bbfmix -c Release -r "$(_rid)" -o out -p:Version="$pkgver"
+}
+
+check() {
+  cd "$pkgname-$pkgver"
+  dotnet test -c Release
+}
+
+package() {
+  cd "$pkgname-$pkgver"
+  install -Dm755 out/bbfmix "$pkgdir/usr/bin/bbfmix"
+  install -Dm644 packaging/bbfmix-apply.service "$pkgdir/usr/lib/systemd/user/bbfmix-apply.service"
+  install -Dm644 packaging/70-bbfmix.rules "$pkgdir/usr/lib/udev/rules.d/70-bbfmix.rules"
+  install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

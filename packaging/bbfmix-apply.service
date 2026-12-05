@@ -1,0 +1,14 @@
+# Installed by the bbfmix package. Applies the active bbfmix preset to the
+# RME Babyface Pro when it is plugged in, and at login if it is already connected.
+[Unit]
+Description=Apply the active bbfmix preset to the RME Babyface Pro
+After=sound.target
+
+[Service]
+Type=oneshot
+# Give alsa-restore (which also runs on plug-in) a moment to finish first.
+ExecStartPre=/usr/bin/sleep 2
+ExecStart=/usr/bin/bbfmix preset apply --active --resync --if-present
+
+[Install]
+WantedBy=default.target

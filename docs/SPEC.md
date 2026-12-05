@@ -320,19 +320,25 @@ prompts, help) are modes, so all keys go through one place. Choices made:
       - `bbfmix debug-info` collects versions, kernel, cards, the Babyface's
         state, config, hotplug, PipeWire and the last 40 log lines, with a
         warning that it contains the serial number, home path and host name.
-- [ ] README with install and first-run steps.
-- [ ] Self-contained single-file publish.
-- [ ] AUR `PKGBUILD`. It installs the udev rule to `/usr/lib/udev/rules.d/`,
-      so package users need no `sudo` step; `install-hotplug` and the Setup
-      screen then only set up the user service and see the packaged rule as
-      installed. Manual installs keep printing the root commands: bbfmix never
+- [x] README with install and first-run steps.
+- [x] Self-contained single-file publish: `dotnet publish src/Bbfmix -c Release
+      -r linux-x64` gives one 41 MB file that needs only alsa-lib. Not trimmed
+      (Terminal.Gui and Tomlyn use reflection); symbols embedded.
+- [x] AUR `PKGBUILD` in `packaging/aur`. It installs the binary, the udev rule
+      to `/usr/lib/udev/rules.d/` and the user service to
+      `/usr/lib/systemd/user/` (files in `packaging/`, tested against the
+      code), so package users need no `sudo` step; `install-hotplug` and the
+      Setup screen then only enable the packaged service. Built and checked
+      with `makepkg` from a `git archive`; not installed yet. To publish:
+      replace `GITHUB_USER` and `EMAIL`, push and tag `v0.1.0`, run
+      `updpkgsums` and `makepkg --printsrcinfo > .SRCINFO`, push to the AUR. Manual installs keep printing the root commands: bbfmix never
       runs `sudo` itself (a password prompt doesn't fit the TUI, and the user
       should see what runs as root).
 - [ ] Maybe: hotplug without root at all. A small user service watches
       `/dev/snd` for the Babyface's card and applies the preset, instead of
       the udev rule starting the service. Costs one idle process; worth it if
       manual installs are common.
-- [ ] Licence (to decide; no bbfpromix code is used).
+- [x] Licence: GPL-3.0-or-later (`LICENSE`).
 
 ## Open questions
 
@@ -340,4 +346,3 @@ prompts, help) are modes, so all keys go through one place. Choices made:
   the phones), or keep the current AN2/PH4 routing? PH3/4 is simpler.
 - Should IN4 be monitored in hardware only? Today it is monitored in hardware
   and also mixed into the desktop sink in software.
-- Licence.
