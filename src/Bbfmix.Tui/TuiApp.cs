@@ -1,3 +1,5 @@
+using Bbfmix.Core.Hotplug;
+using Bbfmix.Core.PipeWire;
 using Bbfmix.Core.Session;
 using Terminal.Gui.App;
 using Terminal.Gui.ViewBase;
@@ -8,11 +10,12 @@ namespace Bbfmix.Tui;
 /// <summary>Runs the interactive mixer until the user quits.</summary>
 public static class TuiApp
 {
-    public static void Run(MixerSession session)
+    /// <param name="hotplug">Null with <c>--fake</c>, which must not install anything.</param>
+    public static void Run(MixerSession session, RoutingSession routing, HotplugSetup? hotplug)
     {
         using var app = Application.Create().Init();
         using var top = new Runnable { Width = Dim.Fill(), Height = Dim.Fill() };
-        var view = new MixerView(session, () => app.RequestStop());
+        var view = new MixerView(session, routing, hotplug, () => app.RequestStop());
         top.Add(view);
 
         // Change events come from the backend's thread. Redraw once per burst (applying a preset

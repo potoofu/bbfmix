@@ -56,6 +56,7 @@ public sealed class MixerSession : IDisposable
     private readonly SessionOptions _options;
     private readonly Dictionary<(OutputPair, Source), Mix> _muted = [];
     private readonly Dictionary<(OutputPair, Source), Mix> _written = [];
+    private readonly Dictionary<(OutputPair, Source), Mix> _removed = [];
     private readonly Dictionary<OutputPair, (Source Source, Dictionary<Source, Mix> Others)> _solo = [];
     private BbfmixConfig _config;
     private OutputPair _pair;
@@ -203,10 +204,63 @@ public sealed class MixerSession : IDisposable
             return;
         }
 
+        if (_removed.Remove((_pair, source), out var before) && SetMix(source, before with { LevelDb = Math.Min(before.LevelDb, MaxDb) }))
+        {
+            Say($"Added {source.Label} back at {Levels.FormatDb(MixOf(source).LevelDb)}, {Levels.FormatPan(MixOf(source).Pan)}.");
+            return;
+        }
+
         if (SetMix(source, new Mix(Math.Min(AddLevelDb, MaxDb), MixOf(source).Pan)))
         {
-            Say($"Added {source.Label} at {Levels.FormatDb(AddLevelDb)}. Turn it down to off to remove it.");
+            Say($"Added {source.Label} at {Levels.FormatDb(AddLevelDb)}. x removes it again.");
         }
+    }
+
+    /// <summary>
+    /// Takes the selected source out of the current mix (turns it off) and selects the next row.
+    /// Its level and pan are remembered: adding it again with + brings them back.
+    /// </summary>
+    public void RemoveSource()
+    {
+        if (CurrentRow.Source is not { } source)
+        {
+            Fail("The output level can't be removed.");
+            return;
+        }
+
+        if (SoloedSource == source)
+        {
+            Fail($"{source.Label} is soloed. End the solo (s) first.");
+            return;
+        }
+
+        if (!IsInMix(source))
+        {
+            Fail($"{source.Label} is not in this mix.");
+            return;
+        }
+
+        var mix = MixOf(source);
+        var remembered = _muted.TryGetValue((_pair, source), out var muted) ? muted
+            : _solo.TryGetValue(_pair, out var solo) && solo.Others.TryGetValue(source, out var soloed) ? soloed
+            : mix;
+        if (!double.IsNegativeInfinity(mix.LevelDb) && !Try(() => WriteMix(source, _pair, mix with { LevelDb = double.NegativeInfinity })))
+        {
+            return;
+        }
+
+        _muted.Remove((_pair, source));
+        if (_solo.TryGetValue(_pair, out var current))
+        {
+            current.Others.Remove(source); // ending the solo must not bring it back
+        }
+
+        _removed[(_pair, source)] = remembered;
+        var index = Selected;
+        _current = MixerRow.OutputLevel;
+        var rows = Rows;
+        _current = rows[Math.Min(index, rows.Count - 1)];
+        Say($"Removed {source.Label} from {Channels.Label(_pair)}. + adds it back at {Levels.FormatDb(remembered.LevelDb)}.");
     }
 
     /// <summary>Hides the selected source (or shows it again) in every mix, and saves that in config.toml.</summary>
@@ -219,14 +273,14 @@ public sealed class MixerSession : IDisposable
         }
 
         var hidden = IsHidden(source);
-        _config = _config with
+        var changed = TryUpdateConfig(config => config with
         {
             Hidden = hidden
-                ? [.. _config.Hidden.Where(k => !string.Equals(k, source.Key, StringComparison.OrdinalIgnoreCase))]
-                : [.. _config.Hidden, source.Key],
-        };
+                ? [.. config.Hidden.Where(k => !string.Equals(k, source.Key, StringComparison.OrdinalIgnoreCase))]
+                : [.. config.Hidden.Where(k => !string.Equals(k, source.Key, StringComparison.OrdinalIgnoreCase)), source.Key],
+        });
 
-        if (!TrySaveConfig())
+        if (!changed)
         {
             return;
         }
@@ -394,6 +448,7 @@ public sealed class MixerSession : IDisposable
         }
 
         _muted.Remove((_pair, source));
+        _removed.Remove((_pair, source));
         return true;
     }
 
@@ -643,6 +698,7 @@ public sealed class MixerSession : IDisposable
 
         _muted.Clear();
         _written.Clear();
+        _removed.Clear();
         _solo.Clear();
         ActivePreset = name;
         _activePresetValue = preset;
@@ -653,8 +709,7 @@ public sealed class MixerSession : IDisposable
 
         if (!_options.IsFake)
         {
-            _config = _config with { ActivePreset = name };
-            if (!TrySaveConfig())
+            if (!TryUpdateConfig(config => config with { ActivePreset = name }))
             {
                 return;
             }
@@ -704,8 +759,7 @@ public sealed class MixerSession : IDisposable
 
         if (!_options.IsFake && _config.ActivePreset != name)
         {
-            _config = _config with { ActivePreset = name };
-            TrySaveConfig();
+            TryUpdateConfig(config => config with { ActivePreset = name });
         }
 
         ActivePreset = name;
@@ -754,14 +808,30 @@ public sealed class MixerSession : IDisposable
 
     // Helpers
 
-    private bool TrySaveConfig()
+    /// <summary>
+    /// Changes config.toml: re-reads it, applies <paramref name="change"/> and saves, so settings
+    /// changed elsewhere meanwhile (the routing screen's profile, for example) are kept.
+    /// </summary>
+    private bool TryUpdateConfig(Func<BbfmixConfig, BbfmixConfig> change)
     {
+        _config = change(_config);
         if (_options.ConfigFile is null)
         {
             return true;
         }
 
-        return Try(() => _config.Save(_options.ConfigFile));
+        try
+        {
+            var updated = change(BbfmixConfig.Load(_options.ConfigFile));
+            updated.Save(_options.ConfigFile);
+            _config = updated;
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ConfigException)
+        {
+            Fail(ex.Message);
+            return false;
+        }
     }
 
     private bool Try(Action action)

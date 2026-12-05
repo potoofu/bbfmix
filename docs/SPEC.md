@@ -131,6 +131,10 @@ Every command takes `--card <id>` (default: first card named "Babyface Pro"),
 - One tab per output pair. Unused channels can be hidden in config.
 - `*` after the preset name = unsaved changes.
 - Mouse: click a tab, click or scroll on a bar.
+- `x` / Delete removes a source from the mix; `+` adds it back at its old
+  level and pan.
+- 48V and PAD are always visible: tagged on the Mic rows and summed up on
+  the right of the second line of every screen.
 - A routing screen (M4) lists PipeWire virtual devices and the Babyface
   channels they use.
 
@@ -238,19 +242,39 @@ prompts, help) are modes, so all keys go through one place. Choices made:
   kernel can't see.
 
 ### M4: PipeWire profile
-- [ ] Profile section in `config.toml`: virtual sinks and sources, each mapped
+- [x] Profile section in `config.toml`: virtual sinks and sources, each mapped
       to Babyface `AUX` channels; which one is the default sink and source.
-- [ ] Generator for `60-bbfmix.conf` using loopback modules with
+      `[[pipewire.sink]]` has `playback` (1–2 playback channels) and optional
+      `inputs`; `[[pipewire.source]]` has `inputs` (`in4`, or a pair `as1/as2`).
+      `node_name` / `mixer_node_name` keep existing PipeWire names.
+- [x] Generator for `60-bbfmix.conf` using loopback modules with
       `target.object`, `audio.position` and `stream.dont-remix = true`, and
-      `priority.session` for the default. Device matched by name, not serial.
-- [ ] `pw generate --dry-run` shows the file and a diff against the current one.
-- [ ] Routing screen in the TUI (`r`), an editor rather than a read-only view:
+      `priority.session` for the default. Device matched by name, not serial:
+      config.toml has no serial; the generator finds the Babyface's Pro Audio
+      nodes with `pw-dump` and writes their names into the generated file.
+      Loaded on the user's setup: mono feeds reach both sides, and the
+      loopbacks survive a replug. **Unverified**: what a sink does while the
+      Babyface is unplugged.
+- [x] `pw generate --dry-run` shows the file and a diff against the current one.
+      `pw generate` refuses while another file in `pipewire.conf.d` creates the
+      same node names, and never overwrites a file it didn't write.
+      `pw remove` deletes it again.
+- [x] Routing screen in the TUI (`R`), an editor rather than a read-only view:
       add or rename virtual sinks and sources, pick their Babyface channels,
       set the defaults, see the generated file and a diff, and apply it. Apply
       asks first, because reloading PipeWire briefly interrupts all audio.
       Show each virtual device's whole chain, PipeWire and mixer together
       (for example "Desktop → PCM AN2/PH4 → Phones mix").
-- [ ] Setup screen in the TUI for hotplug:
+      Done as: a list of outputs and inputs, ● when the node runs in PipeWire,
+      the mixer chain under each output; Enter opens an editor (name, left and
+      right channel or mono, default, inputs), `v` shows the file or the diff,
+      `w` writes and then offers the restart. Unsaved edits are kept when
+      leaving the screen; quitting asks. With `--fake` it edits a copy of
+      config.toml and a config folder in the state folder.
+      The Mixer, Routing and Setup screens are tabs in the title line, switched
+      with `M`, `R`, `S` from anywhere or by clicking; `P` restarts PipeWire.
+- [x] Setup screen in the TUI for hotplug (`S`), also showing the Babyface's
+      PipeWire nodes, the generated file's state and conflicting old files:
       - Status: user service installed and enabled, udev rule installed and the
         same as bbfmix's copy, and the last run with what it applied (from the
         journal).
@@ -259,10 +283,13 @@ prompts, help) are modes, so all keys go through one place. Choices made:
         sudo itself.
       - Warn when the service runs a bbfmix that no longer exists (for example
         a development build that was moved).
-- [ ] Migrate the user's setup: replace the link script,
+- [x] Migrate the user's setup: replace the link script,
       its two systemd services and its four PipeWire
       files. Done together with the user, one step at
       a time, with the old files kept until the new setup is confirmed.
+      Done 2026-12-05 and confirmed by ear; old files kept in
+      a backup folder, both services disabled. A replug works
+      (the loopbacks relink on their own). **Unverified**: a reboot.
 
 ### M5: release
 - [ ] README with install and first-run steps.

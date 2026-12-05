@@ -3,7 +3,9 @@ using Bbfmix.Core.Alsa;
 using Bbfmix.Core.Babyface;
 using Bbfmix.Core.Commands;
 using Bbfmix.Core.Config;
+using Bbfmix.Core.Hotplug;
 using Bbfmix.Core.Mixer;
+using Bbfmix.Core.PipeWire;
 using Bbfmix.Core.Presets;
 using Bbfmix.Core.Session;
 using Bbfmix.Tui;
@@ -52,6 +54,7 @@ internal static class Cli
         root.Subcommands.Add(BuildMonitor());
         root.Subcommands.Add(PresetCommands.Build());
         root.Subcommands.Add(HotplugCommand.Build());
+        root.Subcommands.Add(PipeWireCommands.Build());
         return root;
     }
 
@@ -82,8 +85,11 @@ internal static class Cli
                 IsFake = IsFake(result),
                 AllowBoost = allowBoost,
             });
+            var routing = IsFake(result)
+                ? new RoutingSession(model, PanLawOf(result), FakeConfigFile(), new FakePipeWireHost(Path.Combine(Paths.StateDir, "fake-pipewire.conf.d")))
+                : new RoutingSession(model, PanLawOf(result), Paths.ConfigFile, new SystemPipeWireHost());
             backend.StartMonitoring();
-            TuiApp.Run(session);
+            TuiApp.Run(session, routing, IsFake(result) ? null : new HotplugSetup(Paths));
         });
     }
 
@@ -198,6 +204,22 @@ internal static class Cli
             return 0;
         });
         return command;
+    }
+
+    /// <summary>
+    /// With --fake, the routing screen edits a copy of config.toml in the state folder, so trying it
+    /// out doesn't change the real profile.
+    /// </summary>
+    private static string FakeConfigFile()
+    {
+        var file = Path.Combine(Paths.StateDir, "fake-config.toml");
+        if (!File.Exists(file) && File.Exists(Paths.ConfigFile))
+        {
+            Directory.CreateDirectory(Paths.StateDir);
+            File.Copy(Paths.ConfigFile, file);
+        }
+
+        return file;
     }
 
     public static BbfmixConfig LoadConfig() => BbfmixConfig.Load(Paths.ConfigFile);

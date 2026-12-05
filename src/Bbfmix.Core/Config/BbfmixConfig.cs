@@ -1,5 +1,6 @@
 using System.Text;
 using Bbfmix.Core.Babyface;
+using Bbfmix.Core.PipeWire;
 
 namespace Bbfmix.Core.Config;
 
@@ -14,6 +15,9 @@ public sealed record BbfmixConfig
     /// <summary>Channel keys the TUI hides (for example <c>adat3</c>, <c>pcm-adat5</c>). Used from M3 on.</summary>
     public IReadOnlyList<string> Hidden { get; init; } = [];
 
+    /// <summary>The virtual PipeWire devices bbfmix generates (M4).</summary>
+    public PipeWireProfile PipeWire { get; init; } = new();
+
     public static BbfmixConfig Load(string path)
     {
         if (!File.Exists(path))
@@ -23,7 +27,7 @@ public sealed record BbfmixConfig
 
         var reader = new TomlReader(path);
         var table = reader.Parse(File.ReadAllText(path));
-        reader.OnlyKeys(table, "the top level", "pan_law", "active_preset", "hidden");
+        reader.OnlyKeys(table, "the top level", "pan_law", "active_preset", "hidden", "pipewire");
 
         var panLaw = reader.String(table, "pan_law", "the top level");
         var active = reader.String(table, "active_preset", "the top level");
@@ -38,6 +42,7 @@ public sealed record BbfmixConfig
                 $"has an unknown pan_law \"{panLaw}\". Use \"constant-power\" or \"balance\"."),
             ActivePreset = active,
             Hidden = reader.StringList(table, "hidden", "the top level"),
+            PipeWire = PipeWireProfile.Parse(reader, reader.Table(table, "pipewire", "the top level")),
         };
     }
 
@@ -57,6 +62,8 @@ public sealed record BbfmixConfig
         text.AppendLine();
         text.AppendLine("# Channels the interactive mixer hides, e.g. [\"adat3\", \"adat4\", \"pcm-adat3\"].");
         text.AppendLine($"hidden = [{string.Join(", ", Hidden.Select(TomlText.Quote))}]");
+        text.AppendLine();
+        PipeWire.AppendToml(text);
         return text.ToString();
     }
 

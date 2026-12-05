@@ -1,5 +1,7 @@
 using System.Text;
 using Bbfmix.Core.Babyface;
+using Bbfmix.Core.Hotplug;
+using Bbfmix.Core.PipeWire;
 using Bbfmix.Core.Session;
 using Terminal.Gui.Drawing;
 using Terminal.Gui.Input;
@@ -13,7 +15,7 @@ namespace Bbfmix.Tui;
 /// level bar and pan, the selected row's settings, a status line and the key help. Overlays (preset
 /// picker, prompts, help) are modes of this view, so every key goes through one place.
 /// </summary>
-internal sealed class MixerView : View
+internal sealed partial class MixerView : View
 {
     private enum Mode
     {
@@ -23,12 +25,22 @@ internal sealed class MixerView : View
         SaveName,
         Confirm,
         Help,
+        EditDevice,
+        DescribeDevice,
+        ViewFile,
+    }
+
+    private enum Screen
+    {
+        Mixer,
+        Routing,
+        Setup,
     }
 
     // Columns of a row, left to right. The bar takes what is left.
     private const int MarkerWidth = 2;
     private const int NameWidth = 11;
-    private const int KeyWidth = 10;
+    private const int KeyWidth = 12; // "an1 48V PAD" fits
     private const int FlagWidth = 3;
     private const int LevelWidth = 10;
     private const int PanTrackWidth = 7; // ◀─────▶ with the knob on the 5 inner cells
@@ -53,9 +65,11 @@ internal sealed class MixerView : View
     private int _barWidth;
     private int _panX;
 
-    public MixerView(MixerSession session, Action quit)
+    public MixerView(MixerSession session, RoutingSession routing, HotplugSetup? hotplug, Action quit)
     {
         _session = session;
+        _routing = routing;
+        _hotplug = hotplug;
         _quit = quit;
         CanFocus = true;
         Width = Dim.Fill();
@@ -93,9 +107,22 @@ internal sealed class MixerView : View
         }
 
         DrawTitle(width);
-        DrawTabs(width);
-        DrawRows(width, height);
-        DrawBottom(width, height);
+        switch (_screen)
+        {
+            case Screen.Routing:
+                DrawScreenHeading(width);
+                DrawRouting(width, height);
+                break;
+            case Screen.Setup:
+                DrawScreenHeading(width);
+                DrawSetup(width, height);
+                break;
+            default:
+                DrawTabs(width);
+                DrawRows(width, height);
+                DrawBottom(width, height);
+                break;
+        }
 
         switch (_mode)
         {
@@ -114,6 +141,15 @@ internal sealed class MixerView : View
             case Mode.Help:
                 DrawBox(width, height, "Keys", HelpLines);
                 break;
+            case Mode.EditDevice:
+                DrawDeviceEditor(width, height);
+                break;
+            case Mode.ViewFile:
+                DrawFileView(width, height);
+                break;
+            case Mode.DescribeDevice:
+                DrawBox(width, height, "Name", ["Name shown in apps:", "", "> " + _input + "▏", "", "Enter set   Esc cancel"]);
+                break;
         }
 
         return true;
@@ -124,8 +160,7 @@ internal sealed class MixerView : View
         var backend = _session.Model.Backend;
         SetAttribute(Fg(Color.BrightCyan));
         AddStr(1, 0, "bbfmix");
-        SetAttribute(Normal);
-        AddStr(8, 0, Fit($"{backend.CardName} [{backend.CardId}]", width / 2));
+        var tabsEnd = DrawScreenTabs(9);
 
         var right = new List<(string Text, Attribute Attr)>();
         if (_session.BrokenRouteCount is var broken and > 0)
@@ -142,9 +177,17 @@ internal sealed class MixerView : View
             : ("no preset ", Fg(Color.DarkGray)));
 
         var x = width - right.Sum(r => r.Text.Length);
+        var card = $"{backend.CardName} [{backend.CardId}]";
+        var room = x - tabsEnd - 3;
+        if (room >= 12)
+        {
+            SetAttribute(Fg(Color.Gray));
+            AddStr(tabsEnd + 2, 0, Fit(card, room));
+        }
+
         foreach (var (text, attr) in right)
         {
-            if (x > width / 2)
+            if (x > tabsEnd + 1)
             {
                 SetAttribute(attr);
                 AddStr(x, 0, text);
@@ -156,6 +199,7 @@ internal sealed class MixerView : View
 
     private void DrawTabs(int width)
     {
+        width -= DrawInputStatus(width);
         _tabHits.Clear();
         var x = 1;
         var number = 1;
@@ -176,7 +220,38 @@ internal sealed class MixerView : View
         }
 
         SetAttribute(Fg(Color.DarkGray));
-        AddStr(0, 2, Line($"─ {Channels.Label(_session.Pair)} ", width));
+        AddStr(0, 2, Line($"─ {Channels.Label(_session.Pair)} ", Viewport.Width));
+    }
+
+    /// <summary>
+    /// 48V and PAD of the mic inputs, right-aligned on line 1 of every screen, whatever is routed:
+    /// "48V Mic 1  PAD Mic 2", or a dim "48V off  PAD off". Returns the columns it took.
+    /// </summary>
+    private int DrawInputStatus(int width)
+    {
+        var mics = Channels.AllInputs.Where(Channels.IsMic).ToList();
+        var model = _session.Model;
+        Func<Input, string> label = width < 100 ? i => "M" + Channels.Label(i)[^1] : Channels.Label; // "M1" when narrow
+        var phantom = mics.Where(model.GetPhantom).Select(label).ToList();
+        var pad = mics.Where(model.GetPad).Select(label).ToList();
+        var parts = new List<(string Text, Color Color)>
+        {
+            phantom.Count > 0 ? ("48V " + string.Join(",", phantom), Color.BrightRed) : ("48V off", Color.DarkGray),
+            (width < 100 ? " " : "  ", Color.DarkGray),
+            pad.Count > 0 ? ("PAD " + string.Join(",", pad), Color.BrightYellow) : ("PAD off", Color.DarkGray),
+            (" ", Color.DarkGray),
+        };
+
+        var length = parts.Sum(p => p.Text.Length);
+        var x = width - length;
+        foreach (var (text, color) in parts)
+        {
+            SetAttribute(Fg(color));
+            AddStr(x, 1, text);
+            x += text.Length;
+        }
+
+        return length + 1;
     }
 
     private static string ShortLabel(OutputPair pair) => pair switch
@@ -322,6 +397,22 @@ internal sealed class MixerView : View
         AddStr(1 + MarkerWidth, y, Fit(name, NameWidth - 1) + " ");
         SetAttribute(Fg(Color.DarkGray));
         AddStr(1 + MarkerWidth + NameWidth, y, Fit(key, KeyWidth));
+        if (row.Source is { Kind: SourceKind.Input } input && Channels.IsMic(input.AsInput))
+        {
+            var tagX = 1 + MarkerWidth + NameWidth + key.Length + 1;
+            if (_session.Model.GetPhantom(input.AsInput))
+            {
+                SetAttribute(Fg(Color.BrightRed));
+                AddStr(tagX, y, "48V");
+                tagX += 4;
+            }
+
+            if (_session.Model.GetPad(input.AsInput))
+            {
+                SetAttribute(Fg(Color.BrightYellow));
+                AddStr(tagX, y, "PAD");
+            }
+        }
         SetAttribute(flagAttr);
         AddStr(1 + MarkerWidth + NameWidth + KeyWidth, y, Fit(flags, FlagWidth));
 
@@ -389,8 +480,8 @@ internal sealed class MixerView : View
         }
 
         SetAttribute(Fg(Color.Gray));
-        const string keys = "↑↓ row  ←→ level  ⇧←→ or , . pan  + add  m mute  s solo  Tab/1-6 mix  p presets  A all  ? help  q quit";
-        const string shortKeys = "←→ level  , . pan  + add  m mute  s solo  Tab mix  p presets  ? help  q quit";
+        const string keys = "↑↓ row  ←→ level  ⇧←→ or , . pan  + add  x remove  m mute  s solo  Tab/1-6 mix  p presets  M R S screens  ? help  q quit";
+        const string shortKeys = "←→ level  , . pan  + add  x remove  m mute  s solo  Tab mix  p presets  ? help";
         AddStr(1, y + 3, Fit(keys.Length <= width - 2 ? keys : shortKeys, width - 2));
     }
 
@@ -505,13 +596,17 @@ internal sealed class MixerView : View
         "c               pan to centre",
         "m               mute / unmute (remembers the level)",
         "s               solo: turn the other sources in this mix off / back on",
-        "+               add a source to this mix (turn one down to off to remove it)",
+        "+               add a source to this mix",
+        "x  Del          remove the source from this mix (+ brings it back",
+        "                at the same level and pan)",
         "A               list every source, also those that are off in this mix",
         "Tab ⇧Tab 1-6    switch mix (output pair)",
         "[ ]             input gain down / up (Mic 1, Mic 2, Line 3, Line 4)",
         "v  a  e         48V, PAD (mics), sensitivity (lines)",
         "h  H            hide a channel from the add list / show hidden channels",
         "p               presets: apply, save",
+        "M  R  S         screens: Mixer, Routing (virtual PipeWire",
+        "                devices), Setup (hotplug); or click them",
         "q  Ctrl+C       quit",
         "",
         "Mouse: click a tab, click or scroll on a bar or the pan.",
@@ -527,9 +622,23 @@ internal sealed class MixerView : View
     {
         try
         {
+            if (_mode == Mode.Mixer && Char(key) is 'M' or 'R' or 'S')
+            {
+                SwitchScreen(Char(key) switch { 'R' => Screen.Routing, 'S' => Screen.Setup, _ => Screen.Mixer });
+                return true;
+            }
+
             return _mode switch
             {
-                Mode.Mixer => MixerKey(key),
+                Mode.Mixer => _screen switch
+                {
+                    Screen.Routing => RoutingKey(key),
+                    Screen.Setup => SetupKey(key),
+                    _ => MixerKey(key),
+                },
+                Mode.EditDevice => EditDeviceKey(key),
+                Mode.DescribeDevice => DescribeKey(key),
+                Mode.ViewFile => FileViewKey(key),
                 Mode.Presets => PresetKey(key),
                 Mode.AddSource => AddKey(key),
                 Mode.SaveName => SaveNameKey(key),
@@ -607,6 +716,10 @@ internal sealed class MixerView : View
         {
             _session.ToggleMute();
         }
+        else if (ch == 'x' || key == Key.Delete)
+        {
+            _session.RemoveSource();
+        }
         else if (ch == 's')
         {
             _session.ToggleSolo();
@@ -676,7 +789,7 @@ internal sealed class MixerView : View
         }
         else if (ch == 'q' || key == Key.Esc)
         {
-            _quit();
+            Quit();
         }
         else
         {
@@ -865,6 +978,24 @@ internal sealed class MixerView : View
 
         var (x, y) = (position.X, position.Y);
         var clicked = mouse.Flags.HasFlag(MouseFlags.LeftButtonPressed) || mouse.Flags.HasFlag(MouseFlags.LeftButtonClicked);
+        if (y == 0 && clicked)
+        {
+            foreach (var (tabX, tabWidth, screen) in _screenTabHits)
+            {
+                if (x >= tabX && x < tabX + tabWidth)
+                {
+                    SwitchScreen(screen);
+                    SetNeedsDraw();
+                    return true;
+                }
+            }
+        }
+
+        if (_screen != Screen.Mixer)
+        {
+            return false;
+        }
+
         var wheel = mouse.Flags.HasFlag(MouseFlags.WheeledUp) ? 1 : mouse.Flags.HasFlag(MouseFlags.WheeledDown) ? -1 : 0;
         if (!clicked && wheel == 0)
         {
