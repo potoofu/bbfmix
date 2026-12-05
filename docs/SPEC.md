@@ -329,9 +329,10 @@ prompts, help) are modes, so all keys go through one place. Choices made:
       `/usr/lib/systemd/user/` (files in `packaging/`, tested against the
       code), so package users need no `sudo` step; `install-hotplug` and the
       Setup screen then only enable the packaged service. Built and checked
-      with `makepkg` from a `git archive`; not installed yet. To publish:
-      replace `GITHUB_USER` and `EMAIL`, push and tag `v0.1.0`, run
-      `updpkgsums` and `makepkg --printsrcinfo > .SRCINFO`, push to the AUR. Manual installs keep printing the root commands: bbfmix never
+      with `makepkg` from the GitHub tag; not installed yet. Published at
+      https://github.com/potoofu/bbfmix (tag `v0.1.0`, checksum and
+      `.SRCINFO` filled in). Left for the AUR: replace `EMAIL`, regenerate
+      `.SRCINFO`, push `PKGBUILD`, `bbfmix.install` and `.SRCINFO`. Manual installs keep printing the root commands: bbfmix never
       runs `sudo` itself (a password prompt doesn't fit the TUI, and the user
       should see what runs as root).
 - [ ] Maybe: hotplug without root at all. A small user service watches
