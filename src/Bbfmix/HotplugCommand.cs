@@ -27,21 +27,47 @@ internal static class HotplugCommand
                 Console.WriteLine();
             }
 
+            var usesPackage = setup.HasPackagedUnit && execCommand == HotplugFiles.PackagedCommand;
             if (result.GetValue(dryRun))
             {
-                Console.WriteLine($"Would write {setup.UnitPath}:");
-                Console.WriteLine(HotplugFiles.Service(execCommand));
-                Console.WriteLine($"Would write {setup.RulePath}:");
-                Console.WriteLine(HotplugFiles.UdevRule);
+                if (usesPackage)
+                {
+                    Console.WriteLine($"Would use the package's {HotplugFiles.ServiceName}.");
+                }
+                else
+                {
+                    Console.WriteLine($"Would write {setup.UnitPath}:");
+                    Console.WriteLine(HotplugFiles.Service(execCommand));
+                }
+
+                if (!setup.HasPackagedRule)
+                {
+                    Console.WriteLine($"Would write {setup.RulePath}:");
+                    Console.WriteLine(HotplugFiles.UdevRule);
+                }
+
                 Console.WriteLine("Would run: systemctl --user daemon-reload && systemctl --user enable " + HotplugFiles.ServiceName);
                 PrintRootSteps(setup);
                 return;
             }
 
-            setup.Install(execCommand);
-            Console.WriteLine($"Wrote {setup.UnitPath}");
-            Console.WriteLine($"Wrote {setup.RulePath}");
-            Console.WriteLine($"Enabled {HotplugFiles.ServiceName}: it applies the active preset at login.");
+            var done = setup.Install(execCommand);
+            if (done.RemovedOldUnit)
+            {
+                Console.WriteLine($"Removed {setup.UnitPath}, an older bbfmix copy that hid the package's service.");
+            }
+
+            if (done.UnitPath is { } unit)
+            {
+                Console.WriteLine($"Wrote {unit}");
+            }
+
+            if (done.RuleCopyPath is { } rule)
+            {
+                Console.WriteLine($"Wrote {rule}");
+            }
+
+            Console.WriteLine($"Enabled {(done.UnitPath is null ? "the package's " : "")}{HotplugFiles.ServiceName}: it applies the active preset at login.");
             PrintRootSteps(setup);
         }));
         return command;
@@ -50,10 +76,17 @@ internal static class HotplugCommand
     private static void PrintRootSteps(HotplugSetup setup)
     {
         Console.WriteLine();
-        Console.WriteLine("To also apply it whenever the Babyface is plugged in, install the udev rule as root:");
-        foreach (var step in setup.RootSteps())
+        if (setup.RootSteps() is { Count: > 0 } steps)
         {
-            Console.WriteLine("  " + step);
+            Console.WriteLine("To also apply it whenever the Babyface is plugged in, install the udev rule as root:");
+            foreach (var step in steps)
+            {
+                Console.WriteLine("  " + step);
+            }
+        }
+        else
+        {
+            Console.WriteLine("The package's udev rule applies it whenever the Babyface is plugged in.");
         }
 
         Console.WriteLine();
