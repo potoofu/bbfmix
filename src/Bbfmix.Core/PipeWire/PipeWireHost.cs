@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Bbfmix.Core.Hotplug;
+using Bbfmix.Core.Logging;
 
 namespace Bbfmix.Core.PipeWire;
 
@@ -177,6 +178,7 @@ public sealed class SystemPipeWireHost : IPipeWireHost
 
     public void Restart(IReadOnlyList<string> services)
     {
+        Log.Info($"Restarting {string.Join(", ", services)}");
         var result = SystemCommands.Run("systemctl", ["--user", "restart", .. services]);
         if (!result.Ok)
         {
@@ -188,6 +190,7 @@ public sealed class SystemPipeWireHost : IPipeWireHost
     {
         var key = isSink ? "default.configured.audio.sink" : "default.configured.audio.source";
         var value = JsonSerializer.Serialize(new Dictionary<string, string> { ["name"] = nodeName });
+        Log.Info($"Setting {key} to {nodeName}");
         var result = SystemCommands.Run("pw-metadata", "-n", "default", "0", key, value, "Spa:String:JSON");
         if (!result.Ok)
         {

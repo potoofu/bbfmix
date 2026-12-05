@@ -303,6 +303,23 @@ prompts, help) are modes, so all keys go through one place. Choices made:
       (the loopbacks relink on their own). **Unverified**: a reboot.
 
 ### M5: release
+- [x] Logging, for debugging and for users' bug reports:
+      - `~/.local/state/bbfmix/bbfmix.log` (XDG state folder, as the spec
+        suggests for logs), rotated to `bbfmix.log.1` above 1 MB. Logging
+        never makes a command fail.
+      - Always logged: the start of each run with its arguments, every device
+        write with the old and new value (inside a preset apply only a
+        summary), files written and deleted, PipeWire restarts and defaults,
+        failed system commands, the messages shown as errors, and errors.
+      - `-v` / `--verbose` or `BBFMIX_DEBUG=1` (for the hotplug service): also
+        the details (each write of a preset, each command run, every message),
+        echoed on stderr except in the TUI.
+      - Unexpected errors are logged with their stack trace, and the user is
+        told where. **Unverified**: that a crash inside the TUI reaches it
+        (Terminal.Gui might handle it first).
+      - `bbfmix debug-info` collects versions, kernel, cards, the Babyface's
+        state, config, hotplug, PipeWire and the last 40 log lines, with a
+        warning that it contains the serial number, home path and host name.
 - [ ] README with install and first-run steps.
 - [ ] Self-contained single-file publish.
 - [ ] AUR `PKGBUILD`. It installs the udev rule to `/usr/lib/udev/rules.d/`,

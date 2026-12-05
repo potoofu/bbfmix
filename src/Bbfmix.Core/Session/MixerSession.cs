@@ -2,6 +2,7 @@ using Bbfmix.Core.Babyface;
 using Bbfmix.Core.Config;
 using Bbfmix.Core.Mixer;
 using Bbfmix.Core.Presets;
+using Bbfmix.Core.Logging;
 
 namespace Bbfmix.Core.Session;
 
@@ -690,6 +691,7 @@ public sealed class MixerSession : IDisposable
 
         // After a replug the kernel's values may not be what the device has: write everything.
         var resync = LoadStatus(out _).State == SyncState.Unknown;
+        Log.Info($"Applying preset \"{name}\" from the mixer");
         ApplyResult? result = null;
         if (!Try(() => result = PresetApplier.Apply(Model, preset, resync)))
         {
@@ -851,12 +853,14 @@ public sealed class MixerSession : IDisposable
 
     private void Say(string message)
     {
+        Log.Debug("mixer: " + message);
         Message = message;
         MessageIsError = false;
     }
 
     private void Fail(string message)
     {
+        Log.Warning("mixer: " + message);
         Message = message;
         MessageIsError = true;
     }

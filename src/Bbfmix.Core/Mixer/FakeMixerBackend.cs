@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Bbfmix.Core.Babyface;
+using Bbfmix.Core.Logging;
 
 namespace Bbfmix.Core.Mixer;
 
@@ -77,6 +78,7 @@ public sealed class FakeMixerBackend : IMixerBackend
         bool changed;
         lock (_lock)
         {
+            Log.DeviceWrite(name + " (fake)", Cached(name, _values[name]), value);
             changed = Cached(name, _values[name]) != value;
             if (changed)
             {

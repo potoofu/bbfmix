@@ -1,3 +1,5 @@
+using Bbfmix.Core.Logging;
+
 namespace Bbfmix.Core.Config;
 
 /// <summary>Where bbfmix keeps its files. Follows the XDG base directory spec.</summary>
@@ -36,5 +38,6 @@ public sealed record BbfmixPaths(string ConfigDir, string StateDir)
         var temp = path + ".tmp";
         File.WriteAllText(temp, contents);
         File.Move(temp, path, overwrite: true);
+        Log.Info($"Wrote {path}");
     }
 }

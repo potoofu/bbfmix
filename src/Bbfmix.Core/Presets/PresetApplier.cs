@@ -1,5 +1,6 @@
 using Bbfmix.Core.Babyface;
 using Bbfmix.Core.Mixer;
+using Bbfmix.Core.Logging;
 
 namespace Bbfmix.Core.Presets;
 
@@ -68,6 +69,7 @@ public static class PresetApplier
         var backend = model.Backend;
         var written = 0;
         var skipped = new List<string>();
+        using var batch = Log.Batch(); // the writes are details; the summary below is the news
         foreach (var (control, target) in preset.TargetValues())
         {
             var isVolume = ControlNames.KindOf(control) == ValueKind.Volume;
@@ -100,6 +102,8 @@ public static class PresetApplier
             written++;
         }
 
+        Log.Info($"Preset applied{(resync ? " with resync" : "")}: {written} controls written" +
+            (skipped.Count > 0 ? $", {skipped.Count} broken routes skipped ({string.Join(", ", skipped)})" : ""));
         return new ApplyResult(written, skipped);
     }
 

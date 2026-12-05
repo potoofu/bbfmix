@@ -2,6 +2,7 @@ using System.CommandLine;
 using Bbfmix.Core.Config;
 using Bbfmix.Core.PipeWire;
 using Bbfmix.Core.Text;
+using Bbfmix.Core.Logging;
 
 namespace Bbfmix;
 
@@ -114,6 +115,7 @@ internal static class PipeWireCommands
             }
 
             File.Delete(path);
+            Log.Info($"Deleted {path}");
             Console.WriteLine($"Deleted {path}.");
             Console.WriteLine(RestartHint("drops its devices"));
         }));

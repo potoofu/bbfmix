@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Reflection;
 using Bbfmix.Core.Config;
+using Bbfmix.Core.Logging;
 
 namespace Bbfmix.Core.Hotplug;
 
@@ -26,6 +27,9 @@ public static class SystemCommands
             info.ArgumentList.Add(arg);
         }
 
+        var commandLine = string.Join(' ', [program, .. args]);
+        Log.Debug($"run: {commandLine}");
+
         try
         {
             using var process = Process.Start(info) ?? throw new IOException($"Could not run {program}.");
@@ -37,10 +41,17 @@ public static class SystemCommands
                 throw new IOException($"{program} {string.Join(' ', args)} did not finish within 30 seconds.");
             }
 
-            return new CommandResult(process.ExitCode, output.Result, error.Result);
+            var result = new CommandResult(process.ExitCode, output.Result, error.Result);
+            if (!result.Ok)
+            {
+                Log.Warning($"{commandLine} exited with {result.ExitCode}: {(result.Error + result.Output).Trim()}");
+            }
+
+            return result;
         }
         catch (System.ComponentModel.Win32Exception)
         {
+            Log.Debug($"{program} was not found");
             throw new IOException($"{program} was not found.");
         }
     }
@@ -91,6 +102,7 @@ public sealed class HotplugSetup(BbfmixPaths paths)
     /// <summary>Writes the user service and bbfmix's copy of the rule, reloads systemd and enables the service.</summary>
     public void Install(string commandLine)
     {
+        Log.Info($"Installing the hotplug service for: {commandLine}");
         BbfmixPaths.WriteAtomically(UnitPath, HotplugFiles.Service(commandLine));
         BbfmixPaths.WriteAtomically(RulePath, HotplugFiles.UdevRule);
         Systemctl("daemon-reload");

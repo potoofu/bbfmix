@@ -2,6 +2,7 @@ using System.CommandLine;
 using Bbfmix.Core.Babyface;
 using Bbfmix.Core.Config;
 using Bbfmix.Core.Presets;
+using Bbfmix.Core.Logging;
 
 namespace Bbfmix;
 
@@ -194,6 +195,7 @@ internal static class PresetCommands
                     return;
                 }
 
+                Log.Info($"Applying preset \"{presetName}\" to {backend.CardId}");
                 var applied = PresetApplier.Apply(model, preset, result.GetValue(resync));
                 var written = applied.Written;
                 new SyncMarker(backend.CardId, backend.Instance, presetName, DateTimeOffset.Now).Save(Cli.SyncFileFor(backend));

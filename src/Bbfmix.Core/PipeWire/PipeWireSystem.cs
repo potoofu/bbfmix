@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Bbfmix.Core.Logging;
 
 namespace Bbfmix.Core.PipeWire;
 
@@ -101,6 +102,7 @@ public static partial class PipeWireSystem
 
     internal static string RunPwDump()
     {
+        Log.Debug("run: pw-dump");
         try
         {
             using var process = Process.Start(new ProcessStartInfo("pw-dump")

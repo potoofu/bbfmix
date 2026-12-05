@@ -4,6 +4,7 @@ using Bbfmix.Core.Babyface;
 using Bbfmix.Core.Commands;
 using Bbfmix.Core.Config;
 using Bbfmix.Core.Hotplug;
+using Bbfmix.Core.Logging;
 using Bbfmix.Core.Mixer;
 using Bbfmix.Core.PipeWire;
 using Bbfmix.Core.Presets;
@@ -33,7 +34,31 @@ internal static class Cli
         Recursive = true,
     };
 
+    private static readonly Option<bool> _verboseOption = new("--verbose", "-v")
+    {
+        Description = "Log details too (every control write of a preset, every command run, every message), and print the log on stderr. " +
+            "The log is ~/.local/state/bbfmix/bbfmix.log; BBFMIX_DEBUG=1 does the same, for example for the hotplug service.",
+        Recursive = true,
+    };
+
     public static BbfmixPaths Paths { get; } = BbfmixPaths.FromEnvironment();
+
+    public static string LogFile => Path.Combine(Paths.StateDir, "bbfmix.log");
+
+    /// <summary>
+    /// Sets up the log before any command runs, and catches what crashes on another thread. The
+    /// interactive mixer never echoes to stderr: it would draw over the screen.
+    /// </summary>
+    public static void StartLogging(ParseResult parse, string[] args)
+    {
+        var debug = Environment.GetEnvironmentVariable("BBFMIX_DEBUG") is "1" or "true" or "yes";
+        var verbose = parse.GetValue(_verboseOption) || debug;
+        var isTui = parse.CommandResult.Command is RootCommand;
+        Log.Configure(LogFile, verbose, echo: verbose && !isTui);
+        Log.Info($"bbfmix {Log.Version} started: {(args.Length == 0 ? "(mixer)" : string.Join(' ', args))}");
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+            Log.Error("Crashed", e.ExceptionObject as Exception);
+    }
 
     public static RootCommand Build()
     {
@@ -43,6 +68,7 @@ internal static class Cli
         root.Options.Add(_cardOption);
         root.Options.Add(_fakeOption);
         root.Options.Add(_panLawOption);
+        root.Options.Add(_verboseOption);
         var boost = new Option<bool>("--allow-boost") { Description = "Let the mixer set levels above 0 dB (up to +6 dB)." };
         root.Options.Add(boost);
         root.SetAction(result => RunTui(result, result.GetValue(boost)));
@@ -55,6 +81,7 @@ internal static class Cli
         root.Subcommands.Add(PresetCommands.Build());
         root.Subcommands.Add(HotplugCommand.Build());
         root.Subcommands.Add(PipeWireCommands.Build());
+        root.Subcommands.Add(DebugInfoCommand.Build());
         return root;
     }
 
@@ -237,7 +264,7 @@ internal static class Cli
     public static SyncStatus SyncStatusOf(IMixerBackend backend) =>
         SyncStatus.Of(SyncMarker.Load(SyncFileFor(backend)), backend.CardId, backend.Instance);
 
-    private static IMixerBackend OpenBackend(ParseResult result) => result.GetValue(_fakeOption)
+    public static IMixerBackend OpenBackend(ParseResult result) => result.GetValue(_fakeOption)
         ? new FakeMixerBackend(Paths.FakeMixerFile)
         : AlsaMixerBackend.Open(result.GetValue(_cardOption));
 
@@ -312,13 +339,31 @@ internal static class Cli
         }
         catch (UsageException ex)
         {
-            Console.Error.WriteLine($"bbfmix: {ex.Message}");
+            Log.Warning(ex.Message);
+            if (!Log.IsVerbose)
+            {
+                Console.Error.WriteLine($"bbfmix: {ex.Message}");
+            }
+
             return 2;
         }
         catch (Exception ex) when (ex is MixerException or ConfigException or DllNotFoundException or IOException or UnauthorizedAccessException)
         {
-            Console.Error.WriteLine($"bbfmix: {ex.Message}");
+            Log.Error(ex.Message);
+            if (!Log.IsVerbose)
+            {
+                Console.Error.WriteLine($"bbfmix: {ex.Message}"); // verbose mode echoes the log line already
+            }
+
             return 1;
+        }
+        catch (Exception ex)
+        {
+            // A bug. The interactive mixer has restored the terminal by now (its app is disposed).
+            Log.Error("Unexpected error", ex);
+            Console.Error.WriteLine($"bbfmix: unexpected error: {ex.Message}");
+            Console.Error.WriteLine($"Details are in {LogFile}. Please include them when reporting a bug (bbfmix debug-info collects them).");
+            return 70;
         }
     }
 }

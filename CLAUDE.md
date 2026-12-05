@@ -28,6 +28,9 @@ dotnet test
 dotnet run --project src/Bbfmix -- --fake dump
 ```
 
+Logs: `~/.local/state/bbfmix/bbfmix.log` (`-v` or `BBFMIX_DEBUG=1` for details);
+`bbfmix debug-info` collects the state for a bug report.
+
 ## Conventions
 
 - File-scoped namespaces, nullable enabled, 4-space indent.

@@ -1,4 +1,5 @@
 using System.Globalization;
+using Bbfmix.Core.Logging;
 using Bbfmix.Core.Mixer;
 using static Bbfmix.Core.Alsa.AlsaNative;
 
@@ -91,6 +92,7 @@ public sealed class AlsaMixerBackend : IMixerBackend
 
         var device = $"hw:{card.Index}";
         Check(snd_ctl_open(out var ctl, device, 0), $"Opening {device}");
+        Log.Debug($"Opened {device}: {card.Id} ({card.Name})");
         try
         {
             return new AlsaMixerBackend(card.Index, device, card.Id, card.Name, ctl);
@@ -254,6 +256,14 @@ public sealed class AlsaMixerBackend : IMixerBackend
         {
             ThrowIfDisposed();
             snd_ctl_elem_value_set_numid(_value, numId);
+            long? before = snd_ctl_elem_read(_ctl, _value) < 0 ? null : info.Type switch
+            {
+                ControlType.Integer => snd_ctl_elem_value_get_integer(_value, 0),
+                ControlType.Boolean => snd_ctl_elem_value_get_boolean(_value, 0),
+                ControlType.Enumerated => snd_ctl_elem_value_get_enumerated(_value, 0),
+                _ => null,
+            };
+            snd_ctl_elem_value_set_numid(_value, numId);
             switch (info.Type)
             {
                 case ControlType.Integer:
@@ -270,6 +280,7 @@ public sealed class AlsaMixerBackend : IMixerBackend
             }
 
             Check(snd_ctl_elem_write(_ctl, _value), $"Writing {name}");
+            Log.DeviceWrite(name, before, value);
         }
     }
 

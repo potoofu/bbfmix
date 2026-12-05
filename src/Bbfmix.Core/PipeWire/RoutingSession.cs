@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using Bbfmix.Core.Babyface;
 using Bbfmix.Core.Config;
 using Bbfmix.Core.Hotplug;
+using Bbfmix.Core.Logging;
 
 namespace Bbfmix.Core.PipeWire;
 
@@ -349,6 +350,7 @@ public sealed partial class RoutingSession(BabyfaceModel model, PanLaw panLaw, s
                 if (File.Exists(FilePath))
                 {
                     File.Delete(FilePath);
+                    Log.Info($"Deleted {FilePath}");
                 }
             }
             else
@@ -439,12 +441,14 @@ public sealed partial class RoutingSession(BabyfaceModel model, PanLaw panLaw, s
 
     private void Say(string message)
     {
+        Log.Debug("routing: " + message);
         Message = message;
         MessageIsError = false;
     }
 
     private void Fail(string message)
     {
+        Log.Warning("routing: " + message);
         Message = message;
         MessageIsError = true;
     }
