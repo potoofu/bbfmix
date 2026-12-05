@@ -1,11 +1,11 @@
 # Maintainer: Fabian Steinberg <EMAIL>
-# Before publishing: replace GITHUB_USER and EMAIL, tag v$pkgver, then run updpkgsums.
+# Before publishing: replace EMAIL.
 pkgname=bbfmix
 pkgver=0.1.0
 pkgrel=1
 pkgdesc='Terminal mixer and PipeWire routing tool for the RME Babyface Pro (FS)'
 arch=('x86_64' 'aarch64')
-url='https://github.com/GITHUB_USER/bbfmix'
+url='https://github.com/potoofu/bbfmix'
 license=('GPL-3.0-or-later')
 # A self-contained .NET build: no .NET runtime needed, only these.
 depends=('alsa-lib' 'gcc-libs' 'glibc')

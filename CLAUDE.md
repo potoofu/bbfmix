@@ -45,8 +45,8 @@ The Babyface is the user's only audio interface and is in use while you work.
 Writes change what they hear, possibly on headphones.
 
 - Before the first write to the real device in a session, back up the state:
-  `alsactl store -f ~/bbf-backup-<date>.state Pro12345678`, and tell the user
-  where it is.
+  `alsactl store -f ~/bbf-backup-<date>.state <card id>` (the real card id is
+  in CLAUDE.local.md), and tell the user where it is.
 - Ask before writing to the real device. Prefer `--fake`.
 - Never write a route or output level above 0 dB (32768) on real hardware
   unless the user asks for it.
