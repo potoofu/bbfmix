@@ -147,7 +147,7 @@ public sealed class MixerSessionTests : IDisposable
         Select(session, In4);
 
         session.ChangeLevel(1);
-        Assert.InRange(session.MixOf(In4).LevelDb, -61, -59); // raw values are coarse down here
+        Assert.Equal(-60, session.MixOf(In4).LevelDb, 6);
 
         session.SetLevel(-3);
         session.ChangeLevel(MixerSession.LevelBigStep);
@@ -157,6 +157,81 @@ public sealed class MixerSessionTests : IDisposable
         session.ChangeLevel(1);
         Assert.Equal(0, session.MixOf(In4).LevelDb, 2);
         Assert.Contains("--allow-boost", session.Message);
+    }
+
+    [Fact]
+    public void Steps_keep_moving_at_the_bottom_of_the_scale()
+    {
+        using var session = NewSession();
+        session.Pair = OutputPair.Phones;
+        Select(session, PcmPh3);
+
+        var levels = new List<double>();
+        for (var i = 0; i < 5; i++)
+        {
+            session.ChangeLevel(MixerSession.LevelStep);
+            levels.Add(session.MixOf(PcmPh3).LevelDb);
+        }
+
+        Assert.Equal([-60, -59, -58, -57, -56], levels);
+    }
+
+    [Fact]
+    public void Pan_reaches_both_ends_at_low_levels()
+    {
+        using var session = NewSession();
+        session.Pair = OutputPair.Phones;
+        Select(session, PcmPh3);
+        session.ChangeLevel(MixerSession.LevelStep); // -60 dB
+
+        var pans = new List<double>();
+        for (var i = 0; i < 11; i++)
+        {
+            session.ChangePan(MixerSession.PanStep);
+            pans.Add(session.MixOf(PcmPh3).Pan);
+        }
+
+        Assert.Equal([10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 100], pans);
+        Assert.Equal(0, _model.GetRouteRaw(PcmPh3, Output.PH3)); // hard right: left side really off
+
+        for (var i = 0; i < 20; i++)
+        {
+            session.ChangePan(-MixerSession.PanStep);
+        }
+
+        Assert.Equal(-100, session.MixOf(PcmPh3).Pan);
+        Assert.Equal(0, _model.GetRouteRaw(PcmPh3, Output.PH4));
+    }
+
+    [Fact]
+    public void A_source_turned_off_and_on_again_keeps_its_pan()
+    {
+        using var session = NewSession();
+        session.Pair = OutputPair.Phones;
+        session.AddSource(PcmPh3);
+        session.SetPan(100);
+        session.SetLevel(double.NegativeInfinity);
+        Assert.Equal(100, session.MixOf(PcmPh3).Pan);
+
+        session.ChangeLevel(MixerSession.LevelStep);
+        Assert.Equal(100, session.MixOf(PcmPh3).Pan);
+
+        session.SetLevel(double.NegativeInfinity);
+        Select(session, In4); // PH3 leaves the list
+        session.AddSource(PcmPh3);
+        Assert.Equal(MixerSession.AddLevelDb, session.MixOf(PcmPh3).LevelDb, 6);
+        Assert.Equal(100, session.MixOf(PcmPh3).Pan);
+    }
+
+    [Fact]
+    public void A_change_from_outside_replaces_what_the_session_remembers()
+    {
+        using var session = NewSession();
+        Select(session, In4);
+        session.SetLevel(-12);
+        _model.SetMix(In4, OutputPair.Main, new Mix(-6, 50), PanLaw.ConstantPower); // e.g. another bbfmix
+        Assert.Equal(-6, session.MixOf(In4).LevelDb, 1);
+        Assert.Equal(50, session.MixOf(In4).Pan, 0);
     }
 
     [Fact]

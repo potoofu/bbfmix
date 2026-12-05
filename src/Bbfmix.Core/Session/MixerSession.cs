@@ -55,6 +55,7 @@ public sealed class MixerSession : IDisposable
 
     private readonly SessionOptions _options;
     private readonly Dictionary<(OutputPair, Source), Mix> _muted = [];
+    private readonly Dictionary<(OutputPair, Source), Mix> _written = [];
     private readonly Dictionary<OutputPair, (Source Source, Dictionary<Source, Mix> Others)> _solo = [];
     private BbfmixConfig _config;
     private OutputPair _pair;
@@ -202,7 +203,7 @@ public sealed class MixerSession : IDisposable
             return;
         }
 
-        if (SetMix(source, new Mix(Math.Min(AddLevelDb, MaxDb), 0)))
+        if (SetMix(source, new Mix(Math.Min(AddLevelDb, MaxDb), MixOf(source).Pan)))
         {
             Say($"Added {source.Label} at {Levels.FormatDb(AddLevelDb)}. Turn it down to off to remove it.");
         }
@@ -237,7 +238,37 @@ public sealed class MixerSession : IDisposable
 
     // Levels and pan
 
-    public Mix MixOf(Source source) => Model.GetMix(source, _pair, PanLaw);
+    /// <summary>
+    /// Level and pan of a source in the current mix. Near the bottom of the scale the raw values are
+    /// coarse (−60 dB is raw 22 per side), so reading them back gives a slightly different level and a
+    /// pan with only a few possible positions. While a route still holds what this session last wrote
+    /// to it, that exact level and pan are returned instead, so steps always move on and a source turned
+    /// off keeps its pan.
+    /// </summary>
+    public Mix MixOf(Source source) => MixOf(source, _pair);
+
+    private Mix MixOf(Source source, OutputPair pair)
+    {
+        var (left, right) = Channels.Outputs(pair);
+        long rawLeft = Model.GetRouteRaw(source, left), rawRight = Model.GetRouteRaw(source, right);
+        if (_written.TryGetValue((pair, source), out var written))
+        {
+            var (l, r) = Levels.Split(written, PanLaw);
+            if (Levels.Even(l) == rawLeft && Levels.Even(r) == rawRight)
+            {
+                return written;
+            }
+        }
+
+        return Levels.Combine(rawLeft, rawRight, PanLaw);
+    }
+
+    /// <summary>Writes a mix and remembers it exactly (see <see cref="MixOf(Source)"/>).</summary>
+    private void WriteMix(Source source, OutputPair pair, Mix mix)
+    {
+        Model.SetMix(source, pair, mix, PanLaw);
+        _written[(pair, source)] = mix;
+    }
 
     /// <summary>Level of the current pair's outputs; null where unknown (not set since plug-in).</summary>
     public (double? Left, double? Right) OutputLevel
@@ -357,7 +388,7 @@ public sealed class MixerSession : IDisposable
 
     private bool SetMix(Source source, Mix mix)
     {
-        if (!Try(() => Model.SetMix(source, _pair, mix, PanLaw)))
+        if (!Try(() => WriteMix(source, _pair, mix)))
         {
             return false;
         }
@@ -394,7 +425,7 @@ public sealed class MixerSession : IDisposable
         var mix = MixOf(source);
         if (!double.IsNegativeInfinity(mix.LevelDb))
         {
-            if (Try(() => Model.SetMix(source, _pair, mix with { LevelDb = double.NegativeInfinity }, PanLaw)))
+            if (Try(() => WriteMix(source, _pair, mix with { LevelDb = double.NegativeInfinity })))
             {
                 _muted[(_pair, source)] = mix;
             }
@@ -423,7 +454,7 @@ public sealed class MixerSession : IDisposable
             {
                 if (double.IsNegativeInfinity(MixOf(other).LevelDb))
                 {
-                    Try(() => Model.SetMix(other, _pair, mix, PanLaw));
+                    Try(() => WriteMix(other, _pair, mix));
                 }
             }
 
@@ -445,7 +476,7 @@ public sealed class MixerSession : IDisposable
         {
             var mix = MixOf(other);
             if (!double.IsNegativeInfinity(mix.LevelDb)
-                && Try(() => Model.SetMix(other, _pair, mix with { LevelDb = double.NegativeInfinity }, PanLaw)))
+                && Try(() => WriteMix(other, _pair, mix with { LevelDb = double.NegativeInfinity })))
             {
                 others[other] = mix;
             }
@@ -468,7 +499,7 @@ public sealed class MixerSession : IDisposable
             {
                 if (double.IsNegativeInfinity(MixOf(other).LevelDb))
                 {
-                    Try(() => Model.SetMix(other, pair, mix, PanLaw));
+                    Try(() => WriteMix(other, pair, mix));
                 }
             }
         }
@@ -611,6 +642,7 @@ public sealed class MixerSession : IDisposable
         }
 
         _muted.Clear();
+        _written.Clear();
         _solo.Clear();
         ActivePreset = name;
         _activePresetValue = preset;
