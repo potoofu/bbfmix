@@ -86,7 +86,9 @@ internal static class HotplugCommand
         }
         else
         {
-            Console.WriteLine("The package's udev rule applies it whenever the Babyface is plugged in.");
+            Console.WriteLine(setup.HasPackagedRule
+                ? "The package's udev rule applies it whenever the Babyface is plugged in."
+                : $"The udev rule in {setup.SystemRulePath} applies it whenever the Babyface is plugged in.");
         }
 
         Console.WriteLine();

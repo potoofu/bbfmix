@@ -62,6 +62,10 @@ public sealed class HotplugSetupTests : IDisposable
         Assert.Equal(["systemctl --user daemon-reload", "systemctl --user enable bbfmix-apply.service"], _commands);
         Assert.Equal(2, setup.RootSteps().Count);
         Assert.Contains(setup.UndoSteps(), s => s.StartsWith("sudo rm", StringComparison.Ordinal));
+
+        Directory.CreateDirectory(At("etc"));
+        File.Copy(setup.RulePath, At("etc/70-bbfmix.rules")); // the user ran the root steps
+        Assert.Empty(setup.RootSteps());
     }
 
     [Fact]

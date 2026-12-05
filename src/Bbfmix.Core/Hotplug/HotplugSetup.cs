@@ -166,15 +166,17 @@ public sealed class HotplugSetup(BbfmixPaths paths, HotplugLocations? locations 
         return new HotplugInstall(unitPath, rulePath, removed);
     }
 
-    /// <summary>The root commands that install the udev rule; none when the package's rule is in use.</summary>
+    /// <summary>The root commands that install the udev rule; none when the package's or an up-to-date one is in use.</summary>
     public IReadOnlyList<string> RootSteps() =>
-        HasPackagedRule && !File.Exists(_at.EtcRule)
-            ? []
-            :
-            [
-                $"sudo install -m 644 {RulePath} {_at.EtcRule}",
-                "sudo udevadm control --reload",
-            ];
+        File.Exists(_at.EtcRule) ? (File.ReadAllText(_at.EtcRule) == HotplugFiles.UdevRule ? [] : InstallRule())
+        : HasPackagedRule ? []
+        : InstallRule();
+
+    private IReadOnlyList<string> InstallRule() =>
+        [
+            $"sudo install -m 644 {RulePath} {_at.EtcRule}",
+            "sudo udevadm control --reload",
+        ];
 
     /// <summary>How to undo it all. What the package installed goes away with the package.</summary>
     public IReadOnlyList<string> UndoSteps()
