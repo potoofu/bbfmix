@@ -3,7 +3,7 @@ using Bbfmix.Core.Babyface;
 using Bbfmix.Core.Config;
 using Bbfmix.Core.Presets;
 
-namespace Bbfmix.Cli;
+namespace Bbfmix;
 
 /// <summary><c>bbfmix preset …</c></summary>
 internal static class PresetCommands

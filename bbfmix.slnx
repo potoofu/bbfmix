@@ -1,6 +1,6 @@
 <Solution>
   <Folder Name="/src/">
-    <Project Path="src/Bbfmix.Cli/Bbfmix.Cli.csproj" />
+    <Project Path="src/Bbfmix/Bbfmix.csproj" />
     <Project Path="src/Bbfmix.Core/Bbfmix.Core.csproj" />
     <Project Path="src/Bbfmix.Tui/Bbfmix.Tui.csproj" />
   </Folder>

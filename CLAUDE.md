@@ -25,7 +25,7 @@ dotnet test
 ```
 
 ```bash
-dotnet run --project src/Bbfmix.Cli -- --fake dump
+dotnet run --project src/Bbfmix -- --fake dump
 ```
 
 ## Conventions

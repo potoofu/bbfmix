@@ -3,7 +3,7 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <AssemblyName>bbfmix</AssemblyName>
-    <RootNamespace>Bbfmix.Cli</RootNamespace>
+    <RootNamespace>Bbfmix</RootNamespace>
     <InvariantGlobalization>true</InvariantGlobalization>
   </PropertyGroup>
 

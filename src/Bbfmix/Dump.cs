@@ -1,7 +1,7 @@
 using Bbfmix.Core.Babyface;
 using Bbfmix.Core.Presets;
 
-namespace Bbfmix.Cli;
+namespace Bbfmix;
 
 /// <summary>Text output for <c>bbfmix dump</c>.</summary>
 internal static class Dump

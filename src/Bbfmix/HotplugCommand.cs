@@ -3,7 +3,7 @@ using System.Diagnostics;
 using Bbfmix.Core.Config;
 using Bbfmix.Core.Hotplug;
 
-namespace Bbfmix.Cli;
+namespace Bbfmix;
 
 /// <summary><c>bbfmix install-hotplug</c>: sets up applying the active preset on plug-in and at login.</summary>
 internal static class HotplugCommand

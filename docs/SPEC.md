@@ -46,7 +46,8 @@ src/
   Bbfmix.Core/     device model, ALSA backend, presets, pan/dB maths,
                    PipeWire config generator. No UI code.
   Bbfmix.Tui/      Terminal.Gui views. Depends on Core only.
-  Bbfmix.Cli/      the `bbfmix` executable: commands, and starts the TUI.
+  Bbfmix/          the `bbfmix` executable: options and commands, and starts
+                   the TUI. Puts Core and Tui together.
 tests/
   Bbfmix.Core.Tests/
 ```

@@ -8,7 +8,7 @@ using Bbfmix.Core.Presets;
 using Bbfmix.Core.Session;
 using Bbfmix.Tui;
 
-namespace Bbfmix.Cli;
+namespace Bbfmix;
 
 /// <summary>The <c>bbfmix</c> command tree.</summary>
 internal static class Cli
