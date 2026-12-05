@@ -193,9 +193,19 @@ internal static partial class AlsaNative
     public static string ErrorText(int err) =>
         PtrToString(snd_strerror(err)) ?? $"error {err}";
 
-    /// <summary>Throws <see cref="MixerException"/> when an alsa-lib call returned a negative error code.</summary>
+    /// <summary>"No such device": what ALSA answers once a USB card is unplugged.</summary>
+    public const int ENODEV = 19;
+
+    public const int EINTR = 4;
+
+    /// <summary>Throws <see cref="MixerException"/> (<see cref="DeviceGoneException"/> for an unplugged card) when an alsa-lib call returned a negative error code.</summary>
     public static int Check(int result, string what)
     {
+        if (result == -ENODEV)
+        {
+            throw new DeviceGoneException($"{what} failed: the Babyface is unplugged ({ErrorText(result)}).");
+        }
+
         if (result < 0)
         {
             throw new MixerException($"{what} failed: {ErrorText(result)} ({result})");

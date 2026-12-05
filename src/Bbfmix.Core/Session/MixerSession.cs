@@ -543,6 +543,18 @@ public sealed class MixerSession : IDisposable
     }
 
     /// <summary>Ends every solo, bringing the other sources back. Call before quitting: a solo is temporary.</summary>
+    /// <summary>
+    /// The Babyface was unplugged and is back: it lost its mixer, and the hotplug service has
+    /// probably applied the active preset. Solos and removed sources remembered from before no
+    /// longer match it, so they are forgotten, not written back.
+    /// </summary>
+    public void Replugged()
+    {
+        _solo.Clear();
+        _removed.Clear();
+        Say("The Babyface is back.");
+    }
+
     public void EndSolos()
     {
         var current = _pair;

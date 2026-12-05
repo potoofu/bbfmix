@@ -157,7 +157,7 @@ public sealed class PipeWireTests : IDisposable
     {
         var other = Dump(("alsa_output.usb-RME_Babyface_Pro__0000-00.analog-stereo", "PipeWire:Interface:Node"));
         Assert.Contains("Pro Audio", Assert.Throws<PipeWireException>(() => PipeWireSystem.FindBabyface(other)).Message);
-        Assert.Contains("plugged in", Assert.Throws<PipeWireException>(() => PipeWireSystem.FindBabyface("[]")).Message);
+        Assert.Contains("unplugged", Assert.Throws<PipeWireException>(() => PipeWireSystem.FindBabyface("[]")).Message);
     }
 
     private static string Dump(params (string Name, string Type)[] nodes) =>

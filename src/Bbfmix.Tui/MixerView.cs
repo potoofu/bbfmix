@@ -1,6 +1,7 @@
 using System.Text;
 using Bbfmix.Core.Babyface;
 using Bbfmix.Core.Hotplug;
+using Bbfmix.Core.Mixer;
 using Bbfmix.Core.PipeWire;
 using Bbfmix.Core.Session;
 using Terminal.Gui.Drawing;
@@ -106,6 +107,25 @@ internal sealed partial class MixerView : View
             return true;
         }
 
+        if (!Unplugged)
+        {
+            try
+            {
+                DrawScreen(width, height);
+                return true;
+            }
+            catch (DeviceGoneException)
+            {
+                // Unplugged while drawing: show that instead.
+            }
+        }
+
+        DrawUnplugged(width, height);
+        return true;
+    }
+
+    private void DrawScreen(int width, int height)
+    {
         DrawTitle(width);
         switch (_screen)
         {
@@ -152,7 +172,49 @@ internal sealed partial class MixerView : View
                 break;
         }
 
-        return true;
+    }
+
+    /// <summary>True while the Babyface is unplugged; the mixer waits for it to come back.</summary>
+    private bool Unplugged => _session.Model.Backend is ReconnectingBackend { IsConnected: false };
+
+    private void DrawUnplugged(int width, int height)
+    {
+        SetAttribute(Normal);
+        for (var y = 0; y < height; y++)
+        {
+            Move(0, y);
+            AddStr(new string(' ', width));
+        }
+
+        SetAttribute(Fg(Color.BrightYellow));
+        AddStr(0, 0, Fit("bbfmix   The Babyface is unplugged.", width));
+        SetAttribute(Normal);
+        string[] lines =
+        [
+            "Waiting for it to come back. The mixer carries on when it does,",
+            "with what you were doing (unsaved routing changes too).",
+            "",
+            "When it is plugged in, the hotplug service applies the active preset.",
+            "",
+            "q quits.",
+        ];
+        for (var i = 0; i < lines.Length && i + 2 < height; i++)
+        {
+            AddStr(0, i + 2, Fit(lines[i], width));
+        }
+
+        if (_mode == Mode.Confirm)
+        {
+            DrawBox(width, height, "Confirm", [.. Wrap(_confirmText, 56), "", "y yes   n / Esc no"]);
+        }
+    }
+
+    /// <summary>The Babyface is back: the sessions carry on with it.</summary>
+    public void Reconnected()
+    {
+        _session.Replugged();
+        _routing.Refresh();
+        SetNeedsDraw();
     }
 
     private void DrawTitle(int width)
@@ -622,6 +684,16 @@ internal sealed partial class MixerView : View
     {
         try
         {
+            if (Unplugged && _mode != Mode.Confirm)
+            {
+                if (Char(key) is 'q' or 'Q')
+                {
+                    Quit();
+                }
+
+                return true;
+            }
+
             if (_mode == Mode.Mixer && Char(key) is 'M' or 'R' or 'S')
             {
                 SwitchScreen(Char(key) switch { 'R' => Screen.Routing, 'S' => Screen.Setup, _ => Screen.Mixer });
@@ -646,6 +718,10 @@ internal sealed partial class MixerView : View
                 Mode.Help => CloseOverlay(),
                 _ => false,
             };
+        }
+        catch (DeviceGoneException)
+        {
+            return true; // the redraw below shows that the Babyface is unplugged
         }
         finally
         {
@@ -970,6 +1046,24 @@ internal sealed partial class MixerView : View
     // Mouse
 
     protected override bool OnMouseEvent(Mouse mouse)
+    {
+        if (Unplugged)
+        {
+            return true;
+        }
+
+        try
+        {
+            return HandleMouse(mouse);
+        }
+        catch (DeviceGoneException)
+        {
+            SetNeedsDraw();
+            return true;
+        }
+    }
+
+    private bool HandleMouse(Mouse mouse)
     {
         if (_mode != Mode.Mixer || mouse.Position is not { } position)
         {

@@ -217,6 +217,31 @@ public static class PipeWireDefaults
     /// Returns a sentence for the user ("" when the profile has no defaults). Throws
     /// <see cref="IOException"/> when a node doesn't appear or setting it fails.
     /// </summary>
+    /// <summary>
+    /// Waits, after a restart, until PipeWire has the Babyface's own nodes: WirePlumber adds them
+    /// a moment after the virtual devices, which PipeWire creates straight away. False if they
+    /// don't come (the Babyface is unplugged).
+    /// </summary>
+    public static bool WaitForBabyface(IPipeWireHost host)
+    {
+        for (var attempt = 0; attempt < Attempts; attempt++)
+        {
+            try
+            {
+                PipeWireSystem.FindBabyface(host.Dump());
+                return true;
+            }
+            catch (Exception ex) when (ex is PipeWireException or IOException or JsonException)
+            {
+                // Not there yet.
+            }
+
+            host.Pause();
+        }
+
+        return false;
+    }
+
     public static string Apply(IPipeWireHost host, PipeWireProfile profile)
     {
         var wanted = new List<(string NodeName, string Description, bool IsSink)>();

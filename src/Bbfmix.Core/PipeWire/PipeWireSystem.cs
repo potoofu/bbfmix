@@ -81,7 +81,7 @@ public static partial class PipeWireSystem
 
         if (names.Count == 0)
         {
-            throw new PipeWireException("PipeWire has no Babyface Pro nodes. Is it plugged in?");
+            throw new PipeWireException("The Babyface Pro isn't in PipeWire: it is unplugged, or PipeWire is still starting.");
         }
 
         var playback = names.FirstOrDefault(n => n.StartsWith("alsa_output.", StringComparison.Ordinal) && n.Contains(".pro-output-", StringComparison.Ordinal));

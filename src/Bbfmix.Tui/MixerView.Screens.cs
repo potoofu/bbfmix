@@ -43,6 +43,33 @@ internal sealed partial class MixerView
         _routing.Refresh();
     }
 
+    /// <summary>
+    /// Called every few seconds. While the Routing or Setup screen shows the Babyface missing from
+    /// PipeWire, looks again, so the warning goes away by itself once it is plugged in or PipeWire
+    /// has finished starting. Not while editing, and not when the Babyface is there (pw-dump isn't free).
+    /// </summary>
+    public void Tick()
+    {
+        if (Unplugged || _mode != Mode.Mixer || _screen == Screen.Mixer || _routing.Nodes is not null)
+        {
+            return;
+        }
+
+        if (_screen == Screen.Setup)
+        {
+            RefreshSetup();
+        }
+        else
+        {
+            _routing.Refresh();
+        }
+
+        if (_routing.Nodes is not null)
+        {
+            SetNeedsDraw();
+        }
+    }
+
     private void ShowSetup()
     {
         _screen = Screen.Setup;

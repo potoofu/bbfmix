@@ -32,6 +32,25 @@ public sealed class FakeMixerBackend : IMixerBackend
 
     public event EventHandler<ControlChangedEventArgs>? ControlChanged;
 
+    public event EventHandler? Disconnected;
+
+    private bool _gone;
+
+    /// <summary>For tests: behaves like an unplugged card from now on.</summary>
+    public void Unplug()
+    {
+        _gone = true;
+        Disconnected?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void ThrowIfGone()
+    {
+        if (_gone)
+        {
+            throw new DeviceGoneException("The fake Babyface is unplugged.");
+        }
+    }
+
     /// <param name="statePath">If set, values are loaded from and saved to this file.</param>
     public FakeMixerBackend(string? statePath = null)
     {
@@ -57,6 +76,7 @@ public sealed class FakeMixerBackend : IMixerBackend
 
     public long Read(string name)
     {
+        ThrowIfGone();
         lock (_lock)
         {
             return _values.TryGetValue(name, out var value) ? Cached(name, value) : throw new MixerException($"Unknown control \"{name}\"");
@@ -65,6 +85,7 @@ public sealed class FakeMixerBackend : IMixerBackend
 
     public void Write(string name, long value)
     {
+        ThrowIfGone();
         if (!_controls.TryGetValue(name, out var info))
         {
             throw new MixerException($"Unknown control \"{name}\"");

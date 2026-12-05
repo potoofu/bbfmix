@@ -393,6 +393,10 @@ public sealed partial class RoutingSession(BabyfaceModel model, PanLaw panLaw, s
             return;
         }
 
+        // Without this, the refresh below can come before WirePlumber has added the Babyface
+        // and report it missing. If it doesn't come, the refresh says so.
+        PipeWireDefaults.WaitForBabyface(host);
+
         if (!Setup.CanSetDefaults)
         {
             Say("PipeWire restarted.");

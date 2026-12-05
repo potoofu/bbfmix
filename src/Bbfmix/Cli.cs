@@ -93,10 +93,27 @@ internal static class Cli
             return 2;
         }
 
-        using var backend = TryOpen(result, out var exitCode);
-        if (backend is null)
+        var opened = TryOpen(result, out var exitCode);
+        if (opened is null)
         {
             return exitCode;
+        }
+
+        var syncFile = SyncFileFor(opened);
+
+        // The mixer keeps running when the Babyface is unplugged, and carries on with the same
+        // sessions when it comes back (see ReconnectingBackend).
+        using var backend = new ReconnectingBackend(opened);
+        IMixerBackend Reopen()
+        {
+            var fresh = OpenBackend(result);
+            if (new BabyfaceModel(fresh).MissingControls().Count > 0)
+            {
+                fresh.Dispose();
+                throw new MixerException("The card that came back is not a Babyface Pro.");
+            }
+
+            return fresh;
         }
 
         return Run(() =>
@@ -106,7 +123,7 @@ internal static class Cli
             {
                 PanLaw = PanLawOf(result),
                 Presets = PresetCommands.Store,
-                SyncFile = SyncFileFor(backend),
+                SyncFile = syncFile,
                 ConfigFile = Paths.ConfigFile,
                 Config = LoadConfig(),
                 IsFake = IsFake(result),
@@ -116,7 +133,7 @@ internal static class Cli
                 ? new RoutingSession(model, PanLawOf(result), FakeConfigFile(), new FakePipeWireHost(Path.Combine(Paths.StateDir, "fake-pipewire.conf.d")))
                 : new RoutingSession(model, PanLawOf(result), Paths.ConfigFile, new SystemPipeWireHost());
             backend.StartMonitoring();
-            TuiApp.Run(session, routing, IsFake(result) ? null : new HotplugSetup(Paths));
+            TuiApp.Run(session, routing, IsFake(result) ? null : new HotplugSetup(Paths), backend, Reopen);
         });
     }
 

@@ -61,6 +61,15 @@ public interface IMixerBackend : IDisposable
     event EventHandler<ControlChangedEventArgs>? ControlChanged;
 
     void StartMonitoring();
+
+    /// <summary>
+    /// Raised once when the device goes away (unplugged). From then on reads and writes throw
+    /// <see cref="DeviceGoneException"/>. May be raised on a background thread.
+    /// </summary>
+    event EventHandler? Disconnected;
 }
 
-public sealed class MixerException(string message) : Exception(message);
+public class MixerException(string message) : Exception(message);
+
+/// <summary>The device is gone (unplugged): ALSA answers "No such device".</summary>
+public sealed class DeviceGoneException(string message) : MixerException(message);

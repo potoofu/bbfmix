@@ -33,6 +33,8 @@ public sealed class AlsaMixerBackend : IMixerBackend
 
     public event EventHandler<ControlChangedEventArgs>? ControlChanged;
 
+    public event EventHandler? Disconnected;
+
     private AlsaMixerBackend(int cardIndex, string device, string cardId, string cardName, IntPtr ctl)
     {
         _device = device;
@@ -323,13 +325,41 @@ public sealed class AlsaMixerBackend : IMixerBackend
         {
             while (!_stopping)
             {
-                if (snd_ctl_wait(events, 200) <= 0)
+                var waited = snd_ctl_wait(events, 200);
+                if (waited == -EINTR)
                 {
                     continue;
                 }
 
-                while (!_stopping && snd_ctl_read(events, ev) > 0)
+                if (waited < 0)
                 {
+                    // The card is gone (unplugged): the handle reports an error at once from now
+                    // on, so stop instead of spinning.
+                    Log.Info($"{CardName} went away ({AlsaNative.ErrorText(waited)})");
+                    Disconnected?.Invoke(this, EventArgs.Empty);
+                    return;
+                }
+
+                if (waited == 0)
+                {
+                    continue;
+                }
+
+                int read;
+                while (!_stopping && (read = snd_ctl_read(events, ev)) != 0)
+                {
+                    if (read < 0)
+                    {
+                        if (read == -AlsaNative.ENODEV)
+                        {
+                            Log.Info($"{CardName} went away ({AlsaNative.ErrorText(read)})");
+                            Disconnected?.Invoke(this, EventArgs.Empty);
+                            return;
+                        }
+
+                        break;
+                    }
+
                     if (snd_ctl_event_get_type(ev) != EventElem)
                     {
                         continue;

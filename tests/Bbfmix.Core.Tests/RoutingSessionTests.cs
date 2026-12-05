@@ -41,6 +41,9 @@ public sealed class RoutingSessionTests : IDisposable
 
         public bool WirePlumber { get; set; } = true;
 
+        /// <summary>Leaves the Babyface's nodes out of the dump until this many pauses have passed, as WirePlumber adds them late.</summary>
+        public int BabyfaceAfterPauses { get; set; }
+
         public List<string> Services { get; set; } = [.. PipeWireSetup.KnownServices];
 
         public int Restarts { get; private set; }
@@ -55,7 +58,7 @@ public sealed class RoutingSessionTests : IDisposable
 
         public void Pause() => Pauses++;
 
-        public string Dump() => "[" + string.Join(",", Nodes.Select((n, i) =>
+        public string Dump() => "[" + string.Join(",", Nodes.Where(n => Pauses >= BabyfaceAfterPauses || !n.StartsWith("alsa_", StringComparison.Ordinal)).Select((n, i) =>
             $$$"""{"id": {{{i}}}, "type": "PipeWire:Interface:Node", "info": {"props": {"node.name": "{{{n}}}"} } }""")
             .Concat(WirePlumber ? ["""{"id": 99, "type": "PipeWire:Interface:Client", "info": {"props": {"application.name": "WirePlumber", "application.process.binary": "wireplumber"} } }"""] : [])) + "]";
 
@@ -197,7 +200,7 @@ public sealed class RoutingSessionTests : IDisposable
         session.ToggleInput(new InputFeed(Input.AN2));
         _host.Nodes.Clear();
         Assert.False(session.Write());
-        Assert.Contains("plugged in", session.Message);
+        Assert.Contains("unplugged", session.Message);
     }
 
     [Fact]
@@ -284,6 +287,24 @@ public sealed class RoutingSessionTests : IDisposable
         Assert.Equal(PipeWireDefaults.Attempts, _host.Pauses);
         Assert.True(session.MessageIsError);
         Assert.Contains("bbfmix.desktop did not show up", session.Message);
+    }
+
+    [Fact]
+    public void A_restart_waits_for_the_babyface_before_it_refreshes()
+    {
+        File.WriteAllText(ConfigFile, """
+            [[pipewire.sink]]
+            name = "desktop"
+            playback = ["pcm-an2", "pcm-ph4"]
+            """);
+        var session = NewSession();
+        _host.BabyfaceAfterPauses = 3;
+
+        session.RestartPipeWire();
+        Assert.Equal(3, _host.Pauses);
+        Assert.NotNull(session.Nodes);
+        Assert.Null(session.NodesProblem);
+        Assert.False(session.MessageIsError);
     }
 
     [Fact]
