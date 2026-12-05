@@ -252,9 +252,9 @@ prompts, help) are modes, so all keys go through one place. Choices made:
       `priority.session` for the default. Device matched by name, not serial:
       config.toml has no serial; the generator finds the Babyface's Pro Audio
       nodes with `pw-dump` and writes their names into the generated file.
-      Parses with `pw-config`; not yet loaded into PipeWire. **Unverified**:
-      mono feeds upmixed to both sides, survival across a replug, and what a
-      sink does while the Babyface is unplugged.
+      Loaded on the user's setup: mono feeds reach both sides, and the
+      loopbacks survive a replug. **Unverified**: what a sink does while the
+      Babyface is unplugged.
 - [x] `pw generate --dry-run` shows the file and a diff against the current one.
       `pw generate` refuses while another file in `pipewire.conf.d` creates the
       same node names, and never overwrites a file it didn't write.
@@ -288,8 +288,8 @@ prompts, help) are modes, so all keys go through one place. Choices made:
       files. Done together with the user, one step at
       a time, with the old files kept until the new setup is confirmed.
       Done 2026-12-05 and confirmed by ear; old files kept in
-      a backup folder, both services disabled. **Unverified**:
-      a replug and a reboot with the new setup.
+      a backup folder, both services disabled. A replug works
+      (the loopbacks relink on their own). **Unverified**: a reboot.
 
 ### M5: release
 - [ ] README with install and first-run steps.
