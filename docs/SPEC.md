@@ -340,6 +340,18 @@ prompts, help) are modes, so all keys go through one place. Choices made:
       the udev rule starting the service. Costs one idle process; worth it if
       manual installs are common.
 - [x] Licence: GPL-3.0-or-later (`LICENSE`).
+- [x] GitHub Actions. `ci.yml` builds, tests and publishes the single file
+      on every push to main and every pull request. `release.yml` runs on a
+      `v1.2.3` tag: it checks that the tag matches `<Version>` in
+      `Directory.Build.props` and `pkgver` in the PKGBUILD, tests, builds
+      `linux-x64` and `linux-arm64` and publishes them with `sha256sums.txt`
+      as a GitHub release. Steps run locally; **unverified** on GitHub until
+      the next tag (`v0.1.0` came before the workflows, so it has no release).
+      The AUR is updated by hand, so CI holds no AUR key. To release: bump the
+      version in `Directory.Build.props` and `pkgver` (reset `pkgrel=1`),
+      commit, tag `vX.Y.Z`, push both; then in `packaging/aur` run
+      `updpkgsums`, `makepkg --printsrcinfo > .SRCINFO`, test with
+      `makepkg -f`, commit, and push the three files to the AUR.
 
 ## Open questions
 

@@ -1,5 +1,7 @@
 # bbfmix
 
+[![CI](https://github.com/potoofu/bbfmix/actions/workflows/ci.yml/badge.svg)](https://github.com/potoofu/bbfmix/actions/workflows/ci.yml)
+
 A terminal mixer and routing tool for the RME Babyface Pro (FS) on Linux.
 
 The Babyface runs in class-compliant mode on Linux, and the kernel exposes its
@@ -38,6 +40,20 @@ paru -S bbfmix
 or with any other AUR helper, or by hand with `makepkg -si` in
 [packaging/aur](packaging/aur). The package installs the udev rule, so no extra
 root step is needed for hotplug.
+
+### Release binaries
+
+Each [GitHub release](https://github.com/potoofu/bbfmix/releases) has
+self-contained binaries for `linux-x64` and `linux-arm64` and their
+`sha256sums.txt`. They need only `alsa-lib`:
+
+```bash
+sha256sum --check --ignore-missing sha256sums.txt
+```
+
+```bash
+install -Dm755 bbfmix-*-linux-x64 ~/.local/bin/bbfmix
+```
 
 ### From source
 

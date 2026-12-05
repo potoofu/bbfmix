@@ -1,0 +1,92 @@
+# Pushing a tag like v1.2.3 tests the code, builds the self-contained binaries
+# and publishes them with their checksums as a GitHub release. The AUR package
+# is updated by hand (see packaging/aur): this workflow has no AUR key.
+name: Release
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+*']
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: 1
+  DOTNET_NOLOGO: 1
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        rid: [linux-x64, linux-arm64]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      # The AUR package builds the tag's source with its own version, so the
+      # version in the source has to match the tag.
+      - name: Check the version
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          source=$(sed -n 's|.*<Version>\(.*\)</Version>.*|\1|p' Directory.Build.props)
+          pkgver=$(sed -n 's/^pkgver=//p' packaging/aur/PKGBUILD)
+          echo "tag $tag, Directory.Build.props $source, PKGBUILD $pkgver"
+          if [ "$tag" != "$source" ] || [ "$tag" != "$pkgver" ]; then
+            echo "::error::The tag doesn't match the version in Directory.Build.props or packaging/aur/PKGBUILD."
+            exit 1
+          fi
+
+      - name: Test
+        if: matrix.rid == 'linux-x64'
+        run: dotnet test -c Release
+
+      - name: Publish
+        run: |
+          dotnet publish src/Bbfmix -c Release -r ${{ matrix.rid }} -o out \
+            -p:Version="${GITHUB_REF_NAME#v}" -p:IncludeSourceRevisionInInformationalVersion=false
+          mkdir dist
+          cp out/bbfmix "dist/bbfmix-${GITHUB_REF_NAME#v}-${{ matrix.rid }}"
+
+      - name: Run it
+        if: matrix.rid == 'linux-x64'
+        run: |
+          test "$(./out/bbfmix --version)" = "${GITHUB_REF_NAME#v}"
+          ./out/bbfmix --fake dump > /dev/null
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: bbfmix-${{ matrix.rid }}
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Checksums
+        working-directory: dist
+        run: sha256sum bbfmix-* > sha256sums.txt && cat sha256sums.txt
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          prerelease=""
+          case "$GITHUB_REF_NAME" in *-*) prerelease="--prerelease" ;; esac
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "bbfmix ${GITHUB_REF_NAME#v}" \
+            --generate-notes \
+            --verify-tag \
+            $prerelease
