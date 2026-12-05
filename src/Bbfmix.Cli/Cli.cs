@@ -2,7 +2,9 @@ using System.CommandLine;
 using Bbfmix.Core.Alsa;
 using Bbfmix.Core.Babyface;
 using Bbfmix.Core.Commands;
+using Bbfmix.Core.Config;
 using Bbfmix.Core.Mixer;
+using Bbfmix.Core.Presets;
 
 namespace Bbfmix.Cli;
 
@@ -21,12 +23,13 @@ internal static class Cli
         Recursive = true,
     };
 
-    private static readonly Option<string> _panLawOption = new("--pan-law")
+    private static readonly Option<string?> _panLawOption = new("--pan-law")
     {
-        Description = "How pan spreads a source over a stereo pair: constant-power (-3 dB at centre) or balance (0 dB at centre).",
+        Description = "How pan spreads a source over a stereo pair: constant-power (-3 dB at centre) or balance (0 dB at centre). Default: from config.toml, else constant-power.",
         Recursive = true,
-        DefaultValueFactory = _ => "constant-power",
     };
+
+    public static BbfmixPaths Paths { get; } = BbfmixPaths.FromEnvironment();
 
     public static RootCommand Build()
     {
@@ -47,6 +50,8 @@ internal static class Cli
         root.Subcommands.Add(BuildGet());
         root.Subcommands.Add(BuildSet());
         root.Subcommands.Add(BuildMonitor());
+        root.Subcommands.Add(PresetCommands.Build());
+        root.Subcommands.Add(HotplugCommand.Build());
         return root;
     }
 
@@ -76,7 +81,7 @@ internal static class Cli
             }
             else
             {
-                Dump.Summary(model, PanLawOf(result), result.GetValue(all));
+                Dump.Summary(model, PanLawOf(result), result.GetValue(all), SyncStatusOf(model.Backend));
             }
         }));
         return command;
@@ -163,31 +168,26 @@ internal static class Cli
         return command;
     }
 
-    private static PanLaw PanLawOf(ParseResult result) =>
-        result.GetValue(_panLawOption) == "balance" ? PanLaw.Balance : PanLaw.ConstantPower;
+    public static BbfmixConfig LoadConfig() => BbfmixConfig.Load(Paths.ConfigFile);
 
-    private static IMixerBackend OpenBackend(ParseResult result)
+    public static PanLaw PanLawOf(ParseResult result)
     {
-        if (result.GetValue(_fakeOption))
-        {
-            return new FakeMixerBackend(FakeStatePath());
-        }
-
-        return AlsaMixerBackend.Open(result.GetValue(_cardOption));
+        var option = result.GetValue(_panLawOption);
+        return option is null ? LoadConfig().PanLaw : BbfmixConfig.ParsePanLaw(option)!.Value;
     }
 
-    private static string FakeStatePath()
-    {
-        var stateHome = Environment.GetEnvironmentVariable("XDG_STATE_HOME");
-        if (string.IsNullOrEmpty(stateHome))
-        {
-            stateHome = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "state");
-        }
+    public static bool IsFake(ParseResult result) => result.GetValue(_fakeOption);
 
-        return Path.Combine(stateHome, "bbfmix", "fake-mixer.json");
-    }
+    public static string SyncFileFor(IMixerBackend backend) => backend is FakeMixerBackend ? Paths.FakeSyncFile : Paths.SyncFile;
 
-    private static IMixerBackend? TryOpen(ParseResult result, out int exitCode)
+    public static SyncStatus SyncStatusOf(IMixerBackend backend) =>
+        SyncStatus.Of(SyncMarker.Load(SyncFileFor(backend)), backend.CardId, backend.Instance);
+
+    private static IMixerBackend OpenBackend(ParseResult result) => result.GetValue(_fakeOption)
+        ? new FakeMixerBackend(Paths.FakeMixerFile)
+        : AlsaMixerBackend.Open(result.GetValue(_cardOption));
+
+    public static IMixerBackend? TryOpen(ParseResult result, out int exitCode, bool quietIfMissing = false)
     {
         exitCode = 0;
         try
@@ -207,6 +207,13 @@ internal static class Cli
         }
         catch (Exception ex) when (ex is MixerException or DllNotFoundException)
         {
+            if (quietIfMissing && result.GetValue(_cardOption) is null && !result.GetValue(_fakeOption)
+                && !AlsaMixerBackend.ListCards().Any(c => c.Name.Contains(AlsaMixerBackend.DefaultCardNamePattern, StringComparison.OrdinalIgnoreCase)))
+            {
+                Console.WriteLine("No Babyface Pro connected; nothing to do.");
+                return null;
+            }
+
             Console.Error.WriteLine($"bbfmix: {ex.Message}");
             exitCode = 1;
             return null;
@@ -231,7 +238,7 @@ internal static class Cli
         }
     }
 
-    private static int Run(ParseResult result, Action<BabyfaceModel> action)
+    public static int Run(ParseResult result, Action<BabyfaceModel> action)
     {
         using var backend = TryOpen(result, out var exitCode);
         if (backend is null)
@@ -242,7 +249,7 @@ internal static class Cli
         return Run(() => action(new BabyfaceModel(backend)));
     }
 
-    private static int Run(Action action)
+    public static int Run(Action action)
     {
         try
         {
@@ -254,7 +261,7 @@ internal static class Cli
             Console.Error.WriteLine($"bbfmix: {ex.Message}");
             return 2;
         }
-        catch (Exception ex) when (ex is MixerException or DllNotFoundException)
+        catch (Exception ex) when (ex is MixerException or ConfigException or DllNotFoundException or IOException or UnauthorizedAccessException)
         {
             Console.Error.WriteLine($"bbfmix: {ex.Message}");
             return 1;

@@ -1,4 +1,5 @@
 using Bbfmix.Core.Babyface;
+using Bbfmix.Core.Presets;
 
 namespace Bbfmix.Cli;
 
@@ -13,11 +14,17 @@ internal static class Dump
         }
     }
 
-    public static void Summary(BabyfaceModel model, PanLaw law, bool all)
+    public static void Summary(BabyfaceModel model, PanLaw law, bool all, SyncStatus sync)
     {
         var backend = model.Backend;
         Console.WriteLine($"{backend.CardName} [{backend.CardId}]");
-        Console.WriteLine("Values are the kernel's cache. Right after plug-in they can differ from the device until written.");
+        Console.WriteLine($"State: {(sync.State == SyncState.Known ? "known" : "unknown")}, {sync.Explanation}.");
+        var broken = model.BrokenRoutes().Count;
+        if (broken > 0)
+        {
+            Console.WriteLine($"Warning: {broken} route{(broken == 1 ? "" : "s")} can't be changed until the Babyface is replugged " +
+                "(an odd value was written to them; kernel bug, see docs/hardware.md).");
+        }
         Console.WriteLine();
 
         Console.WriteLine("Inputs");

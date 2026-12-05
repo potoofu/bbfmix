@@ -6,6 +6,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Tomlyn" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="Bbfmix.Core.Tests" />
   </ItemGroup>
 

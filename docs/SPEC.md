@@ -64,15 +64,21 @@ tests/
   route values happens in one place.
 - **Pan law**: configurable. Default −3 dB at centre (constant power). Also
   offer 0 dB (bbfpromix behaviour, linear balance).
-- **State confidence**: each control is `Known` (written by bbfmix or seen in a
-  change event since startup) or `Unknown` (only the kernel cache, which may not
-  match the device). The TUI shows unknown values differently.
-- **Presets**: a complete description of the mixer (all routes and input
-  settings), stored as TOML. Applying a preset writes every control it
-  contains, so afterwards those are `Known`. Output levels (`Main-Out`) are left
-  out by default, because they are the same setting as the front-panel knob and
-  writing them overrides it (see hardware.md). A preset may opt in to output
-  levels for outputs the user names.
+- **State confidence**: the mixer as a whole is `Known` or `Unknown`. Applying
+  a preset records the device instance (boot id plus USB device number, which
+  changes on every replug) in `~/.local/state/bbfmix/sync.json`. While the
+  same instance is connected, the state is known; after a replug or reboot it
+  is unknown until a preset is applied again. `dump` shows which. Front-panel
+  changes (knob, gain) are never visible. The TUI (M3) can refine this per
+  control using change events.
+- **Presets**: a complete description of the mixer (all routes, 48V, PAD,
+  sensitivity, clock, S/PDIF), stored as TOML. Applying a preset writes every
+  control it contains. Two kinds of settings can also be changed on the front
+  panel, invisibly to Linux, so a preset only sets them when it lists them:
+  output levels (`[output_levels]`, the same setting as the knob, see
+  hardware.md) and input gains (`gain = …` under an input). `preset save`
+  records a gain only when the kernel holds a non-zero value; 0 almost always
+  means "never written", with the real gain set on the front panel.
 
 ### Files
 
@@ -131,10 +137,22 @@ Every command takes `--card <id>` (default: first card named "Babyface Pro"),
 
 A udev rule tags the Babyface (`2a39:3fb0`, subsystem `sound`) with
 `SYSTEMD_USER_WANTS=bbfmix-apply.service`. That user service runs
-`bbfmix preset apply --active`. Installing the udev rule needs root, so
-`install-hotplug` prints the file and the command instead of using sudo itself.
-Note: `alsa-restore` also writes the saved state on plug-in; bbfmix runs after
-it and wins.
+`bbfmix preset apply --active --resync --if-present`; it is also enabled for
+`default.target`, so it runs at login when the Babyface is already connected.
+`install-hotplug` writes and enables the user service itself. The udev rule
+needs root, so it writes the rule to `~/.config/bbfmix/70-bbfmix.rules` and
+prints the `sudo` commands. `--dry-run` only prints.
+
+`--resync` matters after plug-in: the kernel skips writes of values it thinks
+are unchanged, but its cache starts at 0 while the device keeps its own state.
+So volume and gain controls that already match are written through a
+neighbouring value (for example gain 29, then 30). Switches (48V, PAD, S/PDIF)
+and the clock are never toggled this way.
+
+`alsa-restore` also writes the saved ALSA state on plug-in. The service waits
+2 seconds before applying, so bbfmix normally runs last. **Unverified** until
+tested with a real replug: that the user manager starts the service from the
+udev tag, and that 2 seconds is enough.
 
 ## Milestones
 
@@ -167,10 +185,23 @@ it and wins.
       stay with the knob by default (see hardware.md).
 
 ### M2: presets and hotplug
-- [ ] TOML preset format; `preset save|apply|list|show|diff`.
-- [ ] State confidence (`Known`/`Unknown`).
-- [ ] `bbfmix-apply.service` and udev rule; `install-hotplug`.
-- [ ] Import the user's current matrix as the first preset.
+- [x] TOML preset format; `preset save|apply|list|show|diff`. Presets are
+      strict (unknown keys are errors) and complete (unlisted routes are off).
+      `apply` refuses levels above 0 dB without `--allow-boost`, and makes the
+      preset the active one (not with `--fake`).
+- [x] `config.toml` with `pan_law`, `active_preset` and `hidden`.
+- [x] State confidence (`Known`/`Unknown`), see "Core concepts".
+- [x] `bbfmix-apply.service` and udev rule; `install-hotplug`.
+- [x] Import the user's current matrix as the first preset: `desktop`, saved
+      from the kernel's values on 2026-12-05.
+- [x] Gains are opt-in, so the front-panel mic gain survives applying a
+      preset (the user couldn't tell what the gain is set to).
+- [x] Kernel address bug found while applying `desktop` (see hardware.md):
+      bbfmix writes only even volumes, and refuses or skips broken routes.
+- [x] With the user: make the Babyface's values in `asound.state` even,
+      replug, and apply `desktop` (2026-12-05: no broken routes, state known).
+- [ ] With the user: install hotplug and test a replug.
+- [ ] Report the kernel bug upstream (or send a patch).
 
 ### M3: TUI
 - [ ] Output tabs, source rows with level bars and pan, input settings bar.

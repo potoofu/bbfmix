@@ -102,7 +102,10 @@ centre both sides were at full level. bbfmix will use a configurable pan law
   not what you hear. In practice `alsa-restore` writes `/var/lib/alsa/asound.state`
   at boot and on plug-in, which hides this most of the time.
 - **Front-panel changes are invisible.** Turning the knob or using the buttons
-  on the device changes nothing the kernel can see.
+  on the device changes nothing the kernel can see. This includes the input
+  gains: on this machine every gain reads 0 in the kernel, but the mic in use
+  clearly has gain (normal speech shows about half scale). `alsa-restore` saves
+  and writes 0, which counts as "no change", so the front-panel gain survives.
 - **Change events work for software writes** (verified 2026-12-05). A
   successful write returns 1, so ALSA notifies every subscriber
   (`snd_ctl_subscribe_events`). `bbfmix monitor` saw writes from `amixer` and
@@ -113,10 +116,52 @@ centre both sides were at full level. bbfmix will use a configurable pan law
 Consequence for bbfmix: on plug-in and at startup, write the full active preset
 to the device so the cache matches reality. Until then, show state as "unknown".
 
+### Kernel bug: an odd value breaks a route's address (important)
+
+Every volume control (routes and `Main-Out`) keeps two things in one number in
+the kernel: the device address in bits 0–9, and the value from bit 9 up. Bit 9
+is shared. Verified in `sound/usb/mixer_quirks.c` (`snd_bbfpro_vol_put`) and on
+the device (2026-12-05):
+
+- `vol_put` takes the address as `private_value & 0x3ff` and stores
+  `address | (value << 9)`. An **odd** value sets bit 9, and from then on it is
+  part of the address.
+- That first odd write still reaches the right place. **Every later write of
+  that route goes to address + 512** in the device: not to the route. Nobody
+  knows what lives there. Reads return `value | 1` from then on.
+- It lasts until the controls are created again: replug the Babyface or reboot.
+- Who writes odd values: bbfpromix (it wrote raw 1 for "off" and 32769 for
+  0 dB), `amixer`, and `alsa-restore`, which writes whatever odd values
+  `/var/lib/alsa/asound.state` holds on every boot and plug-in. On this machine
+  that file had 56 odd route values, so most routes were broken from boot.
+- bbfmix's first `--resync` (2026-12-05 12:32) wrote 1 then 0 to the clean
+  routes, breaking all 288. Its later writes went to unknown addresses. What you
+  hear didn't change, because every intended value was already in place.
+
+How bbfmix deals with it:
+- It only ever writes even values to volume controls (`Levels.Even`; the
+  difference is 1/65536) and nudges by 2 in `--resync`.
+- It reads volumes with bit 0 cleared.
+- A route that reads odd is **broken**: `set` refuses it, `preset apply` skips
+  it and lists it, and `dump` warns. The fix is a replug.
+- To stop `alsa-restore` breaking routes again after a replug, the Babyface's
+  route values in `asound.state` must be even. Once a session has only even
+  values, `alsactl store` at shutdown saves even values, and the cycle stays
+  clean. Don't use bbfpromix again.
+- Done on this machine (2026-12-05): the user installed an `asound.state` with
+  the 42 odd Babyface route values made even (`Main-Out` untouched) and
+  replugged. After plug-in all 288 routes read even (none broken), and
+  `preset apply desktop --resync` wrote 288 controls with no route skipped and
+  no route odd afterwards. Verified on hardware.
+
+The real fix is in the kernel: keep the address out of the value's bits (for
+example `SND_BBFPRO_MIXER_VAL_SHIFT` 10). Not reported upstream yet.
+
 ### Kernel quirk: `Main-Out` always reads back with bit 0 set
 
-The `Main-Out` controls use mixer indices 992–1003. Index bit 9 overlaps bit 0
-of the value in the kernel's cache, so reads return `value | 1`. Verified on
+The same bug from the other side: `Main-Out` addresses are 992–1003, which have
+bit 9 set already. Writes always reach the right place, but reads return
+`value | 1`. Verified on
 the device (2026-12-05, on the unused `Main-Out ADAT3`):
 
 | Write | Reads back | Event / sent to device |

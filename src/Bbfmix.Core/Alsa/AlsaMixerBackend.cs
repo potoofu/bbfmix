@@ -26,15 +26,18 @@ public sealed class AlsaMixerBackend : IMixerBackend
 
     public string CardName { get; }
 
+    public string Instance { get; }
+
     public IReadOnlyList<ControlInfo> Controls { get; }
 
     public event EventHandler<ControlChangedEventArgs>? ControlChanged;
 
-    private AlsaMixerBackend(string device, string cardId, string cardName, IntPtr ctl)
+    private AlsaMixerBackend(int cardIndex, string device, string cardId, string cardName, IntPtr ctl)
     {
         _device = device;
         CardId = cardId;
         CardName = cardName;
+        Instance = ReadInstance(cardIndex);
         _ctl = ctl;
         Check(snd_ctl_elem_value_malloc(out _value), "snd_ctl_elem_value_malloc");
         (_byName, _nameByNumId) = LoadControls(ctl);
@@ -90,7 +93,7 @@ public sealed class AlsaMixerBackend : IMixerBackend
         Check(snd_ctl_open(out var ctl, device, 0), $"Opening {device}");
         try
         {
-            return new AlsaMixerBackend(device, card.Id, card.Name, ctl);
+            return new AlsaMixerBackend(card.Index, device, card.Id, card.Name, ctl);
         }
         catch
         {
@@ -113,6 +116,16 @@ public sealed class AlsaMixerBackend : IMixerBackend
         }
 
         return cards.FirstOrDefault(c => string.Equals(c.Id, spec, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>
+    /// Boot id plus the USB bus/device number (<c>/proc/asound/cardN/usbbus</c>, e.g. <c>001/007</c>).
+    /// The device number is new on every plug-in, and the boot id on every boot.
+    /// </summary>
+    private static string ReadInstance(int cardIndex)
+    {
+        static string Read(string path) => File.Exists(path) ? File.ReadAllText(path).Trim() : "?";
+        return $"{Read("/proc/sys/kernel/random/boot_id")}/{Read($"/proc/asound/card{cardIndex}/usbbus")}";
     }
 
     private static string Describe(IReadOnlyList<CardEntry> cards) =>

@@ -29,9 +29,42 @@ public sealed class BabyfaceModel(IMixerBackend backend)
 
     // Routes
 
-    public long GetRouteRaw(Source source, Output output) => Backend.Read(ControlNames.Route(source, output));
+    // Routes. Reads clear bit 0 and writes are always even: see Levels.Even and docs/hardware.md.
 
-    public void SetRouteRaw(Source source, Output output, long raw) => Backend.Write(ControlNames.Route(source, output), raw);
+    public long GetRouteRaw(Source source, Output output) => Levels.Even(Backend.Read(ControlNames.Route(source, output)));
+
+    /// <summary>
+    /// True when the kernel has this route's device address wrong, because an odd value was
+    /// written to it since the Babyface was plugged in. Writes would go elsewhere in the device,
+    /// so bbfmix refuses them until the Babyface is replugged.
+    /// </summary>
+    public bool IsRouteBroken(Source source, Output output) => IsBroken(ControlNames.Route(source, output));
+
+    /// <summary>Same as <see cref="IsRouteBroken"/> by control name; always false for non-route controls.</summary>
+    public bool IsBroken(string controlName) =>
+        ControlNames.KindOf(controlName) == ValueKind.Volume
+        && !ControlNames.IsOutputLevel(controlName) // their address has bit 9 set on purpose
+        && (Backend.Read(controlName) & 1) != 0;
+
+    /// <summary>All routes the kernel would currently send to the wrong address.</summary>
+    public IReadOnlyList<string> BrokenRoutes() =>
+        [.. ControlNames.AllDefinitions.Select(d => d.Name).Where(n => Backend.HasControl(n) && IsBroken(n))];
+
+    public void SetRouteRaw(Source source, Output output, long raw)
+    {
+        ThrowIfBroken(source, output);
+        Backend.Write(ControlNames.Route(source, output), Levels.Even(raw));
+    }
+
+    private void ThrowIfBroken(Source source, Output output)
+    {
+        if (IsRouteBroken(source, output))
+        {
+            throw new MixerException(
+                $"{source.Label} → {Channels.Name(output)} can't be changed until the Babyface is unplugged and plugged back in: " +
+                "an odd value was written to it, and the kernel now sends its writes to the wrong place (kernel bug, see docs/hardware.md).");
+        }
+    }
 
     public double GetRouteDb(Source source, Output output) => Levels.RawToDb(GetRouteRaw(source, output));
 
@@ -48,6 +81,8 @@ public sealed class BabyfaceModel(IMixerBackend backend)
     {
         var (left, right) = Channels.Outputs(pair);
         var (rawLeft, rawRight) = Levels.Split(mix, law);
+        ThrowIfBroken(source, left);
+        ThrowIfBroken(source, right);
         SetRouteRaw(source, left, rawLeft);
         SetRouteRaw(source, right, rawRight);
     }

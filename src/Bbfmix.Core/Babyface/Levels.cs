@@ -37,6 +37,13 @@ public static class Levels
     public static double RawToDb(long raw) =>
         raw <= 0 ? double.NegativeInfinity : 20 * Math.Log10((double)raw / UnityRaw);
 
+    /// <summary>
+    /// The value to actually write to a volume control: always even. The kernel driver stores the
+    /// value's bit 0 in the same bit as bit 9 of the control's device address, so writing an odd
+    /// value sends every later write of that control to the wrong address (see docs/hardware.md).
+    /// </summary>
+    public static long Even(long raw) => raw & ~1L;
+
     public static long DbToRaw(double db)
     {
         if (double.IsNaN(db))

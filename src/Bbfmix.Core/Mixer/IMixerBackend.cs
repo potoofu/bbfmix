@@ -39,6 +39,12 @@ public interface IMixerBackend : IDisposable
     /// <summary>Human-readable card name, for example <c>Babyface Pro (12345678)</c>.</summary>
     string CardName { get; }
 
+    /// <summary>
+    /// Identifies this plug-in of the device: changes when it is unplugged and plugged back in,
+    /// and on every boot. Used to tell whether an applied preset still holds.
+    /// </summary>
+    string Instance { get; }
+
     IReadOnlyList<ControlInfo> Controls { get; }
 
     bool HasControl(string name);

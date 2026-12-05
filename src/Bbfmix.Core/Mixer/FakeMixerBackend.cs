@@ -7,20 +7,25 @@ namespace Bbfmix.Core.Mixer;
 /// In-memory <see cref="IMixerBackend"/> with exactly the Babyface Pro's controls.
 /// Behaves like the kernel driver: every value starts at 0, writing the same value again
 /// is not a change, and every real change raises <see cref="ControlChanged"/> once
-/// monitoring has started. Like the kernel, <c>Main-Out</c> controls read back with bit 0
-/// set (so a fresh one reads 1). Can optionally keep its state in a JSON file between runs.
+/// monitoring has started. It also has the kernel's address bug: once an odd value has been
+/// written to a volume control, it reads back with bit 0 set (<c>Main-Out</c> controls always
+/// do). Can optionally keep its state in a JSON file between runs.
 /// </summary>
 public sealed class FakeMixerBackend : IMixerBackend
 {
     private readonly Lock _lock = new();
     private readonly Dictionary<string, ControlInfo> _controls;
     private readonly Dictionary<string, long> _values;
+    private readonly HashSet<string> _bit9 = new(StringComparer.Ordinal);
     private readonly string? _statePath;
     private bool _monitoring;
 
     public string CardId => "Fake";
 
     public string CardName => "Babyface Pro (fake)";
+
+    /// <summary>The fake is never unplugged.</summary>
+    public string Instance => "fake";
 
     public IReadOnlyList<ControlInfo> Controls { get; }
 
@@ -73,7 +78,14 @@ public sealed class FakeMixerBackend : IMixerBackend
         lock (_lock)
         {
             changed = Cached(name, _values[name]) != value;
-            _values[name] = value;
+            if (changed)
+            {
+                _values[name] = value;
+                if (ControlNames.KindOf(name) == ValueKind.Volume && (value & 1) != 0)
+                {
+                    _bit9.Add(name); // the kernel keeps it in the control's address from now on
+                }
+            }
         }
 
         if (changed && _monitoring)
@@ -84,9 +96,11 @@ public sealed class FakeMixerBackend : IMixerBackend
 
     public void StartMonitoring() => _monitoring = true;
 
-    // The kernel stores Main-Out values next to an index whose bit 9 overlaps the value's
-    // bit 0, so reads (and the "did it change" check) see value | 1.
-    private static long Cached(string name, long value) => ControlNames.IsOutputLevel(name) ? value | 1 : value;
+    // The kernel stores volume values next to the device address, and the value's bit 0 shares
+    // a bit with the address's bit 9. Main-Out addresses have it set from the start; other volume
+    // controls get it on their first odd write. Reads (and the "did it change" check) see value | bit.
+    private long Cached(string name, long value) =>
+        ControlNames.IsOutputLevel(name) || _bit9.Contains(name) ? value | 1 : value;
 
     public void Save()
     {
