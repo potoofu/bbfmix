@@ -68,20 +68,53 @@ internal sealed partial class MixerView
         _setupMessageIsError = error;
     }
 
-    private void DrawScreenTabs(int width)
+    private readonly List<(int X, int Width, Screen Screen)> _screenTabHits = [];
+
+    /// <summary>
+    /// The screen tabs in the title line, " Mixer  Routing  Setup ", with the key letter marked.
+    /// Returns where they end.
+    /// </summary>
+    private int DrawScreenTabs(int x)
     {
-        var x = 1;
+        _screenTabHits.Clear();
         foreach (var (screen, label) in new[] { (Screen.Mixer, "Mixer"), (Screen.Routing, "Routing"), (Screen.Setup, "Setup") })
         {
-            var text = $" {label} ";
-            SetAttribute(screen == _screen ? Inverse : Normal);
-            AddStr(x, 1, text);
-            x += text.Length + 1;
+            var current = screen == _screen;
+            SetAttribute(current ? Inverse : Normal);
+            AddStr(x, 0, $" {label} ");
+            SetAttribute(current ? new Attribute(Color.Black, Color.BrightCyan, TextStyle.Underline) : new Attribute(Color.BrightYellow, Background, TextStyle.Underline));
+            AddStr(x + 1, 0, label[..1]);
+            _screenTabHits.Add((x, label.Length + 2, screen));
+            x += label.Length + 3;
         }
 
+        return x;
+    }
+
+    private void SwitchScreen(Screen screen)
+    {
+        switch (screen)
+        {
+            case Screen.Routing:
+                ShowRouting();
+                break;
+            case Screen.Setup:
+                ShowSetup();
+                break;
+            default:
+                _screen = Screen.Mixer;
+                break;
+        }
+    }
+
+    private void DrawScreenHeading(int width)
+    {
+        SetAttribute(Fg(Color.Gray));
+        AddStr(1, 1, Fit(_screen == Screen.Routing
+            ? "Virtual PipeWire devices: what apps see, and which Babyface channels they use."
+            : "What runs outside bbfmix: the hotplug service, the udev rule and PipeWire.", width - 2));
         SetAttribute(Fg(Color.DarkGray));
-        var heading = _screen == Screen.Routing ? "Virtual PipeWire devices on the Babyface" : "Hotplug and PipeWire";
-        AddStr(0, 2, Line($"─ {heading} ", width));
+        AddStr(0, 2, Line($"─ {(_screen == Screen.Routing ? "Routing" : "Setup")} ", width));
     }
 
     // Routing screen
@@ -157,8 +190,8 @@ internal sealed partial class MixerView
         }
 
         SetAttribute(Fg(Color.Gray));
-        const string keys = "↑↓ select  Enter edit  n new output  N new input  x delete  d default  v view file  w write  R restart PipeWire  u undo  Esc mixer";
-        const string shortKeys = "Enter edit  n/N new  x del  d default  v view  w write  R restart  u undo  Esc";
+        const string keys = "↑↓ select  Enter edit  n new output  N new input  x delete  d default  v view file  w write  P restart PipeWire  u undo  M R S screens";
+        const string shortKeys = "↵ edit  n/N new  x del  d default  v view  w write  P restart  M R S";
         AddStr(1, y + 3, Fit(keys.Length <= width - 2 ? keys : shortKeys, width - 2));
     }
 
@@ -188,7 +221,7 @@ internal sealed partial class MixerView
             GeneratedFileState.Missing => ($"{unsaved}{file} is not written yet.", Color.BrightYellow),
             GeneratedFileState.Differs => ($"{unsaved}{file} differs from this: w writes it.", Color.BrightYellow),
             _ when _routing.IsChanged => (unsaved.TrimEnd(), Color.BrightYellow),
-            _ => ($"{file} is up to date. ● running in PipeWire  ○ not loaded (R restarts PipeWire)", Color.Gray),
+            _ => ($"{file} is up to date. ● running in PipeWire  ○ not loaded (P restarts PipeWire)", Color.Gray),
         };
     }
 
@@ -241,17 +274,13 @@ internal sealed partial class MixerView
         {
             ShowFile();
         }
-        else if (ch == 'R')
+        else if (ch == 'P')
         {
             Confirm(RestartWarning, _routing.RestartPipeWire);
         }
         else if (ch == 'u' && _routing.IsChanged)
         {
             Confirm("Throw away the changes since the last write?", _routing.Revert);
-        }
-        else if (ch == 'S')
-        {
-            ShowSetup();
         }
         else if (ch == '?')
         {
@@ -261,7 +290,7 @@ internal sealed partial class MixerView
         {
             Quit();
         }
-        else if (key == Key.Esc || ch == 'r')
+        else if (key == Key.Esc)
         {
             // Unsaved edits stay; the status line says so when coming back.
             _screen = Screen.Mixer;
@@ -567,7 +596,7 @@ internal sealed partial class MixerView
         }
 
         SetAttribute(Fg(Color.Gray));
-        AddStr(1, y + 3, Fit("i install / update hotplug  g check again  r routing  Esc mixer", width - 2));
+        AddStr(1, y + 3, Fit("i install / update hotplug  g check again  M R S screens  ? help  q quit", width - 2));
     }
 
     private bool SetupKey(Key key)
@@ -595,10 +624,6 @@ internal sealed partial class MixerView
             _setupMessage = null;
             RefreshSetup();
         }
-        else if (ch == 'r')
-        {
-            ShowRouting();
-        }
         else if (ch == '?')
         {
             _mode = Mode.Help;
@@ -607,7 +632,7 @@ internal sealed partial class MixerView
         {
             Quit();
         }
-        else if (key == Key.Esc || ch == 'S')
+        else if (key == Key.Esc)
         {
             _screen = Screen.Mixer;
         }

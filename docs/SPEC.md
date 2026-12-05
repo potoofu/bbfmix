@@ -255,7 +255,7 @@ prompts, help) are modes, so all keys go through one place. Choices made:
       `pw generate` refuses while another file in `pipewire.conf.d` creates the
       same node names, and never overwrites a file it didn't write.
       `pw remove` deletes it again.
-- [x] Routing screen in the TUI (`r`), an editor rather than a read-only view:
+- [x] Routing screen in the TUI (`R`), an editor rather than a read-only view:
       add or rename virtual sinks and sources, pick their Babyface channels,
       set the defaults, see the generated file and a diff, and apply it. Apply
       asks first, because reloading PipeWire briefly interrupts all audio.
@@ -267,6 +267,8 @@ prompts, help) are modes, so all keys go through one place. Choices made:
       `w` writes and then offers the restart. Unsaved edits are kept when
       leaving the screen; quitting asks. With `--fake` it edits a copy of
       config.toml and a config folder in the state folder.
+      The Mixer, Routing and Setup screens are tabs in the title line, switched
+      with `M`, `R`, `S` from anywhere or by clicking; `P` restarts PipeWire.
 - [x] Setup screen in the TUI for hotplug (`S`), also showing the Babyface's
       PipeWire nodes, the generated file's state and conflicting old files:
       - Status: user service installed and enabled, udev rule installed and the

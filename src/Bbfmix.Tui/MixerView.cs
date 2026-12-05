@@ -110,11 +110,11 @@ internal sealed partial class MixerView : View
         switch (_screen)
         {
             case Screen.Routing:
-                DrawScreenTabs(width);
+                DrawScreenHeading(width);
                 DrawRouting(width, height);
                 break;
             case Screen.Setup:
-                DrawScreenTabs(width);
+                DrawScreenHeading(width);
                 DrawSetup(width, height);
                 break;
             default:
@@ -160,8 +160,7 @@ internal sealed partial class MixerView : View
         var backend = _session.Model.Backend;
         SetAttribute(Fg(Color.BrightCyan));
         AddStr(1, 0, "bbfmix");
-        SetAttribute(Normal);
-        AddStr(8, 0, Fit($"{backend.CardName} [{backend.CardId}]", width / 2));
+        var tabsEnd = DrawScreenTabs(9);
 
         var right = new List<(string Text, Attribute Attr)>();
         if (_session.BrokenRouteCount is var broken and > 0)
@@ -178,9 +177,17 @@ internal sealed partial class MixerView : View
             : ("no preset ", Fg(Color.DarkGray)));
 
         var x = width - right.Sum(r => r.Text.Length);
+        var card = $"{backend.CardName} [{backend.CardId}]";
+        var room = x - tabsEnd - 3;
+        if (room >= 12)
+        {
+            SetAttribute(Fg(Color.Gray));
+            AddStr(tabsEnd + 2, 0, Fit(card, room));
+        }
+
         foreach (var (text, attr) in right)
         {
-            if (x > width / 2)
+            if (x > tabsEnd + 1)
             {
                 SetAttribute(attr);
                 AddStr(x, 0, text);
@@ -425,7 +432,7 @@ internal sealed partial class MixerView : View
         }
 
         SetAttribute(Fg(Color.Gray));
-        const string keys = "↑↓ row  ←→ level  ⇧←→ or , . pan  + add  m mute  s solo  Tab/1-6 mix  p presets  r routing  ? help  q quit";
+        const string keys = "↑↓ row  ←→ level  ⇧←→ or , . pan  + add  m mute  s solo  Tab/1-6 mix  p presets  M R S screens  ? help  q quit";
         const string shortKeys = "←→ level  , . pan  + add  m mute  s solo  Tab mix  p presets  ? help  q quit";
         AddStr(1, y + 3, Fit(keys.Length <= width - 2 ? keys : shortKeys, width - 2));
     }
@@ -548,8 +555,8 @@ internal sealed partial class MixerView : View
         "v  a  e         48V, PAD (mics), sensitivity (lines)",
         "h  H            hide a channel from the add list / show hidden channels",
         "p               presets: apply, save",
-        "r               routing: virtual PipeWire devices",
-        "S               setup: hotplug and PipeWire status",
+        "M  R  S         screens: Mixer, Routing (virtual PipeWire",
+        "                devices), Setup (hotplug); or click them",
         "q  Ctrl+C       quit",
         "",
         "Mouse: click a tab, click or scroll on a bar or the pan.",
@@ -565,6 +572,12 @@ internal sealed partial class MixerView : View
     {
         try
         {
+            if (_mode == Mode.Mixer && Char(key) is 'M' or 'R' or 'S')
+            {
+                SwitchScreen(Char(key) switch { 'R' => Screen.Routing, 'S' => Screen.Setup, _ => Screen.Mixer });
+                return true;
+            }
+
             return _mode switch
             {
                 Mode.Mixer => _screen switch
@@ -719,14 +732,6 @@ internal sealed partial class MixerView : View
         else if (ch == '?')
         {
             _mode = Mode.Help;
-        }
-        else if (ch == 'r')
-        {
-            ShowRouting();
-        }
-        else if (ch == 'S')
-        {
-            ShowSetup();
         }
         else if (ch == 'q' || key == Key.Esc)
         {
@@ -912,13 +917,31 @@ internal sealed partial class MixerView : View
 
     protected override bool OnMouseEvent(Mouse mouse)
     {
-        if (_mode != Mode.Mixer || _screen != Screen.Mixer || mouse.Position is not { } position)
+        if (_mode != Mode.Mixer || mouse.Position is not { } position)
         {
             return false;
         }
 
         var (x, y) = (position.X, position.Y);
         var clicked = mouse.Flags.HasFlag(MouseFlags.LeftButtonPressed) || mouse.Flags.HasFlag(MouseFlags.LeftButtonClicked);
+        if (y == 0 && clicked)
+        {
+            foreach (var (tabX, tabWidth, screen) in _screenTabHits)
+            {
+                if (x >= tabX && x < tabX + tabWidth)
+                {
+                    SwitchScreen(screen);
+                    SetNeedsDraw();
+                    return true;
+                }
+            }
+        }
+
+        if (_screen != Screen.Mixer)
+        {
+            return false;
+        }
+
         var wheel = mouse.Flags.HasFlag(MouseFlags.WheeledUp) ? 1 : mouse.Flags.HasFlag(MouseFlags.WheeledDown) ? -1 : 0;
         if (!clicked && wheel == 0)
         {
