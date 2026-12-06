@@ -22,8 +22,12 @@ bbfpromix and a pile of hand-written PipeWire scripts. Device facts are in
 
 ## Non-goals
 
-- Effects, EQ, dynamics, metering: the device doesn't offer them in CC mode.
-- Reading the front-panel knob or buttons: not possible (see hardware.md).
+- Effects, EQ, dynamics, metering in CC mode: the stock driver doesn't offer
+  them. M6 adds what the proprietary-mode driver exposes.
+- Reading the front-panel knob or buttons in CC mode: not possible (see
+  hardware.md). The proprietary-mode driver reports them (M6).
+- Writing or shipping a kernel driver. bbfmix uses an existing one as a
+  separate package (M6).
 - Other RME devices. Keep the device layer separate so it could grow later,
   but don't design for it now.
 - A desktop GUI. Possible later on top of the same core library; not planned.
@@ -356,7 +360,82 @@ prompts, help) are modes, so all keys go through one place. Choices made:
       `updpkgsums`, `makepkg --printsrcinfo > .SRCINFO`, test with
       `makepkg -f`, commit, and push the three files to the AUR.
 
+### M6: proprietary mode (optional driver)
+
+The Babyface has a second USB mode, "PC mode" (`2a39:3fc0`), which the stock
+kernel can't drive. The out-of-tree driver `snd-usb-babyface-pro`
+(https://github.com/ismail-bahloul/babyface-pro-linux, AUR
+`snd-usb-babyface-pro-dkms`, GPL-2.0-only) drives it and exposes the
+hardware DSP as ALSA controls. bbfmix supports both modes; class-compliant
+mode stays exactly as it is.
+
+Why this way: bbfmix only talks to the driver's ALSA controls, as any ALSA
+program does. No driver code is copied or bundled, so the GPL-2.0-only
+licence of the driver and the GPL-3.0-or-later licence of bbfmix never meet,
+and bbfmix doesn't reverse-engineer anything itself. Writing or forking a
+driver was ruled out: it would have to stay GPL-2.0-only and apart from
+bbfmix, and the driver is already being submitted to mainline (v8 posted
+2026-11-04, v9 in preparation; not in sound.git, linux-next or mainline as
+of 2026-12-06), where a second driver for the device wouldn't be taken.
+Improvements go to that project as issues or patches.
+
+What the modes give (sources in hardware.md):
+- Both: 12 in / 12 out at 44.1 to 192 kHz, routes, output levels, gains,
+  48V, PAD, clock.
+- PC mode only: 3-band EQ and low cut per channel, width, M/S, phase, trim,
+  loopback, DIM, mono, Main-pair choice, front-panel readback, meters,
+  varispeed, 32/64/128 kHz, the FX bus (channels 13/14) for host effects.
+- Latency: the driver documents its own round trips; nobody has measured
+  CC mode against it. Measure CC mode first (optical loop) before claiming
+  anything.
+
+Steps:
+- [ ] Measure CC mode's round trip with an optical cable loop (ADAT/S/PDIF
+      out to in), through PipeWire at quantum 32/64/128/256, to compare
+      with the driver's published figures. Writes only to the optical
+      output.
+- [ ] Record the driver's control list (names, types, ranges) from its
+      documentation and, once the user has switched modes, from the device;
+      a fixture like `babyface-controls.txt` for tests. Note the driver
+      version: names may change before mainline.
+- [ ] Device layer: detect the mode from the USB ID and the card's
+      controls. A second model next to `BabyfaceModel` for the driver's
+      controls (its own names, scales and crosspoint law: the driver puts
+      0 dB at 0x16a0 for mono sources), behind a common interface for what
+      both modes share (routes, output levels, gains, 48V, PAD). A fake
+      backend for PC mode, so the tests don't need the device.
+- [ ] Without the driver in PC mode: bbfmix finds no card, says the unit is
+      in PC mode, and shows how to install the driver or switch back.
+- [ ] Setup screen and `bbfmix mode`: the current mode, whether the driver
+      is installed and loaded, and the commands to install it (AUR package),
+      to switch the unit (hold SELECT + DIM while plugging in USB; the same
+      switches back) and to undo both. bbfmix never runs `sudo` or installs
+      packages itself. The bbfmix PKGBUILD lists the driver as an optdepend.
+- [ ] Mixer screen: the PC-mode controls where the mode has them (EQ and low
+      cut per channel, width, DIM, mono, meters); hidden in CC mode, not
+      dimmed. CLI: `set` and `dump` cover them.
+- [ ] Presets: a preset records the mode it was saved in. Applying one from
+      the other mode applies what both modes share and lists what it skips.
+- [ ] Hotplug: the udev rule and service also match `2a39:3fc0`. The driver
+      restores its own mixer across re-probe and resume; decide whether
+      bbfmix still applies the preset there, and check what the unit does
+      standalone after a host suspend.
+- [ ] PipeWire profile: the channel layout in PC mode (the driver's capture
+      order is AN1-4, AS1/2, ADAT3-8), so virtual devices map to the right
+      channels in both modes.
+- [ ] With the user, on hardware: ALSA backup, switch to PC mode, install
+      the driver, try every new control on unused outputs first, test
+      replug and suspend, then switch back to CC mode and check that
+      everything there still works.
+- [ ] README: the two modes, what each gives, and how to switch.
+
 ## Open questions
+
+- M6: does the unit keep its mixer when switched between CC and PC mode,
+  and does the driver's state restore fight bbfmix's preset on plug-in?
+- M6: does EQ exist in CC mode at all? RME says the iPad app controls the
+  unit fully in CC mode, so the hardware may have it there too; Linux
+  doesn't expose it.
 
 - Desktop audio: send it to playback channels PH3/4 (`AUX2/3`, unity route to
   the phones), or keep the current AN2/PH4 routing? PH3/4 is simpler.

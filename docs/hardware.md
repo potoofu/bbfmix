@@ -12,7 +12,8 @@ marked **unverified**.
 - ALSA card name contains `Babyface Pro` (for example `Babyface Pro (12345678)`).
   Find the card by name, never by number: the number changes between boots.
 - Runs in class-compliant (CC) mode: standard USB audio for streaming, plus
-  RME vendor requests for the mixer. There is no other Linux driver.
+  RME vendor requests for the mixer. The other mode, PC mode, needs an
+  out-of-tree driver (see "The two USB modes" below).
 - Kernel support: `snd-usb-audio` mixer quirk, mainline since 5.10. Tested here
   on 7.3.
 
@@ -261,3 +262,47 @@ services), 2026-12-05.
 - `wireplumber.service` and `pipewire-pulse.service` have
   `BindsTo=pipewire.service`. The pulse server runs as its own process, so it
   doesn't show up in `pw-dump`; its socket is `$XDG_RUNTIME_DIR/pulse/native`.
+
+## The two USB modes
+
+From RME's manual (User's Guide Babyface Pro FS, chapters 30 to 34) unless
+marked otherwise.
+
+- **CC mode** (`2a39:3fb0`), class-compliant: "full 12 input and 12 output
+  channels at up to 192 kHz" (ch. 32.2). Confirmed here on 2026-12-06 in
+  `/proc/asound/card*/stream0`: 12 in and 12 out, S24_3LE, 44.1/48/88.2/96/
+  176.4/192 kHz, 125 µs packets; the 2-channel altsets are there too.
+  `snd-usb-audio` runs with `lowlatency=Y`.
+- **PC mode** (`2a39:3fc0`), the mode of RME's Windows and macOS driver.
+  The stock kernel can't drive it: the audio runs on interrupt endpoints.
+- **Switching** (ch. 34): hold SELECT and DIM while plugging in USB; the
+  meters show CC for about 2 s. The same again switches back (shows PC).
+  Without a USB data connection it can be switched any time by holding both
+  for 2 s. CC is shown on every power-on. **Unverified** here.
+- RME on CC mode with a computer (ch. 30): no TotalMix and no effects. The
+  iPad app TotalMix FX for iPad controls the unit "fully" in CC mode, so
+  more of the DSP may be reachable in CC mode than Linux exposes.
+  **Unverified**.
+- The DSP (product page and ch. 21): 3-band parametric EQ and low cut on
+  every input and output. Reverb and echo are computed on the host (RME:
+  not available standalone or on iPad), with the FX bus on channels 13/14.
+- Converter delay (ch. 28.2): AD 5 samples, DA 7 samples (0.10 + 0.15 ms
+  at 48 kHz), the same in both modes.
+
+PC mode on Linux: the driver `snd-usb-babyface-pro`
+(https://github.com/ismail-bahloul/babyface-pro-linux, GPL-2.0-only, 0.2.8
+on 2026-12-05). From its own documentation, **not tried here**:
+- 2 to 14 channels at 32 to 192 kHz, with 13/14 the FX bus.
+- The DSP as ALSA controls: masters, the 6x14 crosspoints, preamps, 48V,
+  PAD, EQ and low cut, width, M/S, phase, trim, loopback, varispeed, DIM,
+  mono, Main pair, meters, and the front panel as read-only controls.
+- Its mixer state survives re-probe and suspend (the firmware has no mixer
+  readback; the driver keeps a copy).
+- Round trip through PipeWire: 4 periods + 42 frames (170 frames at a
+  quantum of 32, 938 at 256), digital loopback, no converters. It publishes
+  no figure for CC mode, and none has been measured here.
+- Mainline status: v8 posted to linux-sound on 2026-11-04, a v9 being
+  prepared. Not in sound.git (for-next, for-linus), linux-next or mainline
+  as of 2026-12-06.
+- TuxMix's notes describe the same CC-mode kernel bug as above (odd values
+  move a route's address), found independently.
