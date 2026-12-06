@@ -31,15 +31,22 @@ scripts.
 
 ## Install
 
-### Arch Linux (AUR)
+### Arch Linux
+
+bbfmix is not in the AUR yet. Until it is, build the package from the
+`PKGBUILD` in [packaging/aur](packaging/aur). It downloads the tagged release
+from GitHub, builds and tests it, and needs the `dotnet-sdk` package to build:
 
 ```bash
-paru -S bbfmix
+git clone https://github.com/potoofu/bbfmix.git
 ```
 
-or with any other AUR helper, or by hand with `makepkg -si` in
-[packaging/aur](packaging/aur). The package installs the udev rule, so no extra
-root step is needed for hotplug.
+```bash
+cd bbfmix/packaging/aur && makepkg -si
+```
+
+The package installs the udev rule, so no extra root step is needed for
+hotplug. Update by pulling and running `makepkg -si` again.
 
 ### Release binaries
 
@@ -78,7 +85,7 @@ Use `-r linux-arm64` on ARM.
 3. Save it: `p`, then `n`, and give the preset a name. It becomes the active
    preset.
 4. Hotplug: run `bbfmix install-hotplug` (or press `i` on the Setup screen,
-   `S`). Without the AUR package it then shows two `sudo` lines that install
+   `S`). Without the Arch package it then shows two `sudo` lines that install
    the udev rule; bbfmix never runs `sudo` itself.
 5. Optional, virtual devices: on the Routing screen (`R`), add an output with
    `n` or an input with `N`, pick its channels, write with `w` and let bbfmix

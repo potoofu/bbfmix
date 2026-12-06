@@ -331,8 +331,11 @@ prompts, help) are modes, so all keys go through one place. Choices made:
       Setup screen then only enable the packaged service. Built and checked
       with `makepkg` from the GitHub tag; not installed yet. Published at
       https://github.com/potoofu/bbfmix (tag `v0.1.0`, checksum and
-      `.SRCINFO` filled in). Left for the AUR: replace `EMAIL`, regenerate
-      `.SRCINFO`, push `PKGBUILD`, `bbfmix.install` and `.SRCINFO`. Manual installs keep printing the root commands: bbfmix never
+      `.SRCINFO` filled in). Not in the AUR yet: AUR account registration
+      is paused (2026-12), so the README has users build the `PKGBUILD`
+      themselves. Left for the AUR once registration opens: replace `EMAIL`,
+      regenerate `.SRCINFO`, push `PKGBUILD`, `bbfmix.install` and
+      `.SRCINFO`, then switch the README back to an AUR helper. Manual installs keep printing the root commands: bbfmix never
       runs `sudo` itself (a password prompt doesn't fit the TUI, and the user
       should see what runs as root).
 - [ ] Maybe: hotplug without root at all. A small user service watches
