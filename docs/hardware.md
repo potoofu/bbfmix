@@ -452,4 +452,12 @@ Only read: nothing was written to the unit in PC mode.
   device"), no new device, so no udev add and the service didn't run. The
   driver kept the mix (it still matched `pc-default`), and audio came back in
   stereo.
+- **Second replug in PC mode** (with the card wait installed): the unit came
+  up straight as `3fc0`, with no class-compliant flash and no extra reset;
+  the service applied `pc-default` within 2 s. So the flash doesn't happen
+  on every replug, and the wait wasn't needed this time.
+- **Switch back to class-compliant mode**: the service applied `default`
+  (288 controls), `pw follow` moved the file back to the `-00` nodes and
+  restarted PipeWire; the user heard stereo on the phones (desktop on PCM
+  PH3/PH4).
 

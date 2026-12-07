@@ -482,7 +482,8 @@ Steps:
       PC mode applied the preset only thanks to an extra reset (the unit
       flashes up in CC mode first; see hardware.md), so the preset step now
       waits up to 10 s for the card. Suspend: no udev add, the driver keeps
-      the mix. Still open: the switch back.
+      the mix. The switch back to CC applied the CC preset and moved the
+      file back to `-00`.
 - [x] PipeWire profile: the channel layout in PC mode (the driver's capture
       order is AN1-4, AS1/2, ADAT3-8), so virtual devices map to the right
       channels in both modes. The playback order is checked by ear. The
@@ -501,7 +502,7 @@ Steps:
       driver's port list; not checked by ear), so the layout needs no
       change; the FX bus (13/14) isn't offered yet. Capture AUX0 = AN1 was
       confirmed on hardware (EQ measurements recorded from it).
-- [ ] With the user, on hardware: ALSA backup, switch to PC mode, install
+- [x] With the user, on hardware: ALSA backup, switch to PC mode, install
       the driver, try every new control on unused outputs first, test
       replug and suspend, then switch back to CC mode and check that
       everything there still works. First session 2026-12-07 (hardware.md):
@@ -513,6 +514,9 @@ Steps:
       PC preset, EQ and low cut measured, DIM by ear, capture AN1. Still to
       do: the switch back to CC (the PipeWire file must follow back to
       `-00`), the DIM amount. Replug and suspend in PC mode done.
+      Done 2026-12-07: the switch back works too. Left unverified: the DIM
+      amount (DIM works by ear) and Width (not tried); the card wait has
+      not yet met a replug that needed it.
 - [x] README: the two modes, what each gives, and how to switch.
       Done 2026-12-07: a "USB modes" section (table of both modes, how to
       switch, what changes for presets, PipeWire, hotplug and a running
