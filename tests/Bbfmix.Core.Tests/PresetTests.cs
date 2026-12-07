@@ -1,4 +1,5 @@
-using Bbfmix.Core.Babyface;
+using Bbfmix.Core.Devices;
+using Bbfmix.Core.Devices.ClassCompliant;
 using Bbfmix.Core.Config;
 using Bbfmix.Core.Hotplug;
 using Bbfmix.Core.Mixer;
@@ -9,10 +10,10 @@ namespace Bbfmix.Core.Tests;
 public sealed class PresetTests : IDisposable
 {
     private readonly FakeMixerBackend _backend = new();
-    private readonly BabyfaceModel _model;
+    private readonly ClassCompliantDevice _model;
     private readonly DirectoryInfo _dir = Directory.CreateTempSubdirectory("bbfmix-test-");
 
-    public PresetTests() => _model = new BabyfaceModel(_backend);
+    public PresetTests() => _model = new ClassCompliantDevice(_backend);
 
     public void Dispose()
     {
@@ -71,14 +72,14 @@ public sealed class PresetTests : IDisposable
         Assert.Equal(preset.Inputs.OrderBy(kv => kv.Key), parsed.Inputs.OrderBy(kv => kv.Key));
         Assert.Equal(preset.Mixes[OutputPair.Phones].OrderBy(kv => kv.Key.Index), parsed.Mixes[OutputPair.Phones].OrderBy(kv => kv.Key.Index));
         Assert.Equal(preset.OutputLevels.OrderBy(kv => kv.Key), parsed.OutputLevels.OrderBy(kv => kv.Key));
-        Assert.Equal(preset.TargetValues(), parsed.TargetValues());
+        Assert.Equal(ClassCompliantPresets.TargetValues(preset), ClassCompliantPresets.TargetValues(parsed));
     }
 
     [Fact]
     public void Missing_sections_mean_off()
     {
         var preset = PresetToml.Parse("pan_law = \"balance\"\n[mixes.main]\npcm-an1 = { level = 0 }\n", "x.toml");
-        var targets = preset.TargetValues();
+        var targets = ClassCompliantPresets.TargetValues(preset);
 
         // Every control except the output levels and the gains is decided.
         Assert.Equal(ControlNames.AllDefinitions.Count - 12 - 4, targets.Count);
@@ -96,7 +97,7 @@ public sealed class PresetTests : IDisposable
     public void Output_levels_are_even_and_opt_in()
     {
         var preset = PresetToml.Parse("[output_levels]\nadat34 = -6.0203\n", "x.toml");
-        var targets = preset.TargetValues();
+        var targets = ClassCompliantPresets.TargetValues(preset);
         Assert.Equal(16384, targets["Main-Out ADAT3"]);
         Assert.Equal(16384, targets["Main-Out ADAT4"]);
         Assert.False(targets.ContainsKey("Main-Out PH3"));
@@ -130,7 +131,7 @@ public sealed class PresetTests : IDisposable
     public void Gains_are_only_set_when_listed()
     {
         var preset = PresetToml.Parse("[inputs.an1]\nphantom = true\n[inputs.in4]\ngain = 4.5\n", "x.toml");
-        var targets = preset.TargetValues();
+        var targets = ClassCompliantPresets.TargetValues(preset);
         Assert.False(targets.ContainsKey("Mic-AN1 Gain"));
         Assert.Equal(1, targets["Mic-AN1 48V"]);
         Assert.Equal(9, targets["Line-IN4 Gain"]);
@@ -138,7 +139,7 @@ public sealed class PresetTests : IDisposable
         var written = PresetToml.Write(preset);
         Assert.Contains("# gain = 0.0  # not set by this preset", written);
         Assert.Contains("gain = 4.5", written);
-        Assert.Equal(targets, PresetToml.Parse(written, "y.toml").TargetValues());
+        Assert.Equal(targets, ClassCompliantPresets.TargetValues(PresetToml.Parse(written, "y.toml")));
     }
 
     [Fact]
@@ -155,23 +156,23 @@ public sealed class PresetTests : IDisposable
         var preset = Preset.Capture(_model, PanLaw.ConstantPower);
 
         // Capture rounds and drops the -90 dB leftover; those differences are inaudible.
-        Assert.All(PresetApplier.Diff(_model, preset), c => Assert.False(c.IsAudible));
+        Assert.All(_model.Diff(preset), c => Assert.False(c.IsAudible));
 
         _model.SetMix(In4, OutputPair.Phones, new Mix(-6, 0), PanLaw.ConstantPower);
         _model.SetPhantom(Input.AN1, false);
         _model.SetRouteDb(Source.FromInput(Input.AS1), Output.ADAT5, 0);
 
-        var audible = PresetApplier.Diff(_model, preset).Where(c => c.IsAudible).Select(c => c.Control).ToList();
+        var audible = _model.Diff(preset).Where(c => c.IsAudible).Select(c => c.Control).ToList();
         Assert.Equal(
             ["Line-AS1-ADAT5 Playback Volume", "Line-IN4-PH3 Playback Volume", "Line-IN4-PH4 Playback Volume", "Mic-AN1 48V"],
             audible);
 
-        var result = PresetApplier.Apply(_model, preset, resync: false);
+        var result = _model.Apply(preset, resync: false);
 
         // The -90 dB leftover was written as raw 1, so that route is broken. Its even part (0) already
         // matches the preset, so there is nothing to skip.
         Assert.Empty(result.Skipped);
-        Assert.Empty(PresetApplier.Diff(_model, preset));
+        Assert.Empty(_model.Diff(preset));
         Assert.Equal(["PCM-AN1-AN1 Playback Volume"], _model.BrokenRoutes());
     }
 
@@ -179,13 +180,13 @@ public sealed class PresetTests : IDisposable
     public void Resync_rewrites_levels_but_never_toggles_switches()
     {
         var preset = PresetToml.Parse("[inputs.an1]\ngain = 30\nphantom = true\n", "x.toml");
-        PresetApplier.Apply(_model, preset, resync: false);
+        _model.Apply(preset, resync: false);
 
         var events = new List<string>();
         _backend.ControlChanged += (_, e) => events.Add(e.Name);
         _backend.StartMonitoring();
 
-        var result = PresetApplier.Apply(_model, preset, resync: true);
+        var result = _model.Apply(preset, resync: true);
 
         Assert.Equal(288 + 1, result.Written); // all routes and the one listed gain, nudged
         Assert.Empty(result.Skipped);
@@ -196,7 +197,7 @@ public sealed class PresetTests : IDisposable
         Assert.Equal(2, events.Count(e => e == "Mic-AN1 Gain")); // 29 then 30
         Assert.Equal(30, _model.GetGainDb(Input.AN1));
         Assert.True(_model.GetPhantom(Input.AN1));
-        Assert.Empty(PresetApplier.Diff(_model, preset));
+        Assert.Empty(_model.Diff(preset));
     }
 
     [Fact]
@@ -216,10 +217,10 @@ public sealed class PresetTests : IDisposable
         Assert.Equal(0, _backend.Read("PCM-AN2-PH4 Playback Volume")); // nothing half-written
 
         var preset = PresetToml.Parse("[mixes.phones]\npcm-an2 = { level = 0, pan = -100 }\nin4 = { level = -10 }\n", "x.toml");
-        var diff = PresetApplier.Diff(_model, preset);
+        var diff = _model.Diff(preset);
         Assert.True(diff.Single(c => c.Control == "PCM-AN2-PH3 Playback Volume").IsBroken);
 
-        var result = PresetApplier.Apply(_model, preset, resync: false);
+        var result = _model.Apply(preset, resync: false);
         Assert.Equal(["PCM-AN2-PH3 Playback Volume"], result.Skipped);
         Assert.Equal(1, _backend.Read("PCM-AN2-PH3 Playback Volume"));
         Assert.Empty(_model.BrokenRoutes().Except(["PCM-AN2-PH3 Playback Volume"]));
@@ -234,7 +235,7 @@ public sealed class PresetTests : IDisposable
         _model.SetRouteRaw(Source.FromInput(Input.IN3), Output.AN1, 32767);
         Assert.Equal(32766, _backend.Read("Line-IN3-AN1 Playback Volume"));
         Assert.Empty(_model.BrokenRoutes());
-        Assert.All(PresetToml.Parse("[mixes.main]\nin4 = { level = -12, pan = -50 }", "x").TargetValues()
+        Assert.All(ClassCompliantPresets.TargetValues(PresetToml.Parse("[mixes.main]\nin4 = { level = -12, pan = -50 }", "x"))
             .Where(kv => ControlNames.KindOf(kv.Key) == ValueKind.Volume), kv => Assert.Equal(0, kv.Value % 2));
     }
 

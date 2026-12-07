@@ -1,4 +1,5 @@
-using Bbfmix.Core.Babyface;
+using Bbfmix.Core.Devices;
+using Bbfmix.Core.Mixer;
 
 namespace Bbfmix.Core.Commands;
 
@@ -11,7 +12,7 @@ public abstract record SetRequest
     /// <summary>True when the change would raise a level above 0 dB, which needs <c>--allow-boost</c>.</summary>
     public virtual bool IsBoost => false;
 
-    public abstract void Apply(BabyfaceModel model, PanLaw law);
+    public abstract void Apply(IMixerDevice model, PanLaw law);
 
     /// <summary>What will be changed, in words, for the confirmation line.</summary>
     public abstract string Describe(PanLaw law);
@@ -142,9 +143,9 @@ public abstract record SetRequest
 
                 var control = first switch
                 {
-                    "spdif-optical" => ControlNames.SpdifOptical,
-                    "spdif-pro" => ControlNames.SpdifPro,
-                    _ => ControlNames.SpdifEmphasis,
+                    "spdif-optical" => DeviceSwitch.SpdifOptical,
+                    "spdif-pro" => DeviceSwitch.SpdifPro,
+                    _ => DeviceSwitch.SpdifEmphasis,
                 };
                 return new SwitchSet(first, control, on);
             default:
@@ -163,7 +164,7 @@ public abstract record SetRequest
         switch (setting)
         {
             case "gain":
-                if (ControlNames.Gain(input) is null)
+                if (!Channels.HasGain(input))
                 {
                     return Fail($"{Channels.Label(input)} has no gain; only mic (AN1/AN2) and line (IN3/IN4) inputs do.", out error);
                 }
@@ -229,7 +230,7 @@ public sealed record RouteSet(Source Source, OutputTarget Target, double LevelDb
 {
     public override bool IsBoost => LevelDb > 0;
 
-    public override void Apply(BabyfaceModel model, PanLaw law)
+    public override void Apply(IMixerDevice model, PanLaw law)
     {
         if (Target.IsPair)
         {
@@ -250,7 +251,7 @@ public sealed record OutputLevelSet(OutputTarget Target, double LevelDb) : SetRe
 {
     public override bool IsBoost => LevelDb > 0;
 
-    public override void Apply(BabyfaceModel model, PanLaw law)
+    public override void Apply(IMixerDevice model, PanLaw law)
     {
         foreach (var output in Target.All)
         {
@@ -263,43 +264,51 @@ public sealed record OutputLevelSet(OutputTarget Target, double LevelDb) : SetRe
 
 public sealed record GainSet(Input Input, double Db) : SetRequest
 {
-    public override void Apply(BabyfaceModel model, PanLaw law) => model.SetGainDb(Input, Db);
+    public override void Apply(IMixerDevice model, PanLaw law) => model.SetGainDb(Input, Db);
 
     public override string Describe(PanLaw law) => $"Gain {Channels.Label(Input)}: +{Db:0.#} dB";
 }
 
 public sealed record PhantomSet(Input Input, bool On) : SetRequest
 {
-    public override void Apply(BabyfaceModel model, PanLaw law) => model.SetPhantom(Input, On);
+    public override void Apply(IMixerDevice model, PanLaw law) => model.SetPhantom(Input, On);
 
     public override string Describe(PanLaw law) => $"48V {Channels.Label(Input)}: {(On ? "on" : "off")}";
 }
 
 public sealed record PadSet(Input Input, bool On) : SetRequest
 {
-    public override void Apply(BabyfaceModel model, PanLaw law) => model.SetPad(Input, On);
+    public override void Apply(IMixerDevice model, PanLaw law) => model.SetPad(Input, On);
 
     public override string Describe(PanLaw law) => $"PAD {Channels.Label(Input)}: {(On ? "on" : "off")}";
 }
 
 public sealed record SensitivitySet(Input Input, LineSensitivity Value) : SetRequest
 {
-    public override void Apply(BabyfaceModel model, PanLaw law) => model.SetSensitivity(Input, Value);
+    public override void Apply(IMixerDevice model, PanLaw law) => model.SetSensitivity(Input, Value);
 
     public override string Describe(PanLaw law) =>
-        $"Sensitivity {Channels.Label(Input)}: {ControlNames.SensitivityItems[(int)Value]}";
+        $"Sensitivity {Channels.Label(Input)}: {SettingNames.Label(Value)}";
 }
 
 public sealed record ClockSet(ClockSource Value) : SetRequest
 {
-    public override void Apply(BabyfaceModel model, PanLaw law) => model.SetClockSource(Value);
+    public override void Apply(IMixerDevice model, PanLaw law) => model.SetClockSource(Value);
 
-    public override string Describe(PanLaw law) => $"Clock source: {ControlNames.ClockSourceItems[(int)Value]}";
+    public override string Describe(PanLaw law) => $"Clock source: {SettingNames.Label(Value)}";
 }
 
-public sealed record SwitchSet(string Setting, string ControlName, bool On) : SetRequest
+public sealed record SwitchSet(string Setting, DeviceSwitch Switch, bool On) : SetRequest
 {
-    public override void Apply(BabyfaceModel model, PanLaw law) => model.SetSwitch(ControlName, On);
+    public override void Apply(IMixerDevice model, PanLaw law)
+    {
+        if (!model.Has(Switch))
+        {
+            throw new MixerException($"{Setting} doesn't exist in {SettingNames.Label(model.Mode)}.");
+        }
+
+        model.SetSwitch(Switch, On);
+    }
 
     public override string Describe(PanLaw law) => $"{Setting}: {(On ? "on" : "off")}";
 }

@@ -1,6 +1,6 @@
 using Bbfmix.Core.Mixer;
 
-namespace Bbfmix.Core.Babyface;
+namespace Bbfmix.Core.Devices.ClassCompliant;
 
 /// <summary>
 /// The kernel's ALSA control names for the Babyface Pro, built the same way as in
@@ -12,6 +12,13 @@ public static class ControlNames
     public const string SpdifOptical = "IEC958 Switch";
     public const string SpdifPro = "IEC958 Pro Mask";
     public const string SpdifEmphasis = "IEC958 Emphasis";
+
+    public static string Switch(DeviceSwitch setting) => setting switch
+    {
+        DeviceSwitch.SpdifOptical => SpdifOptical,
+        DeviceSwitch.SpdifPro => SpdifPro,
+        _ => SpdifEmphasis,
+    };
 
     public static IReadOnlyList<string> ClockSourceItems { get; } = ["AutoSync", "Internal"];
 

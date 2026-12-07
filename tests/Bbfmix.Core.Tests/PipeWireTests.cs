@@ -1,4 +1,5 @@
-using Bbfmix.Core.Babyface;
+using Bbfmix.Core.Devices;
+using Bbfmix.Core.Devices.ClassCompliant;
 using Bbfmix.Core.Config;
 using Bbfmix.Core.PipeWire;
 using Bbfmix.Core.Text;

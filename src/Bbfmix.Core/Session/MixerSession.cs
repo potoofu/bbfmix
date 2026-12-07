@@ -1,4 +1,4 @@
-using Bbfmix.Core.Babyface;
+using Bbfmix.Core.Devices;
 using Bbfmix.Core.Config;
 using Bbfmix.Core.Mixer;
 using Bbfmix.Core.Presets;
@@ -68,7 +68,7 @@ public sealed class MixerSession : IDisposable
     private SyncStatus _status;
     private Preset? _activePresetValue;
 
-    public MixerSession(BabyfaceModel model, SessionOptions options)
+    public MixerSession(IMixerDevice model, SessionOptions options)
     {
         Model = model;
         _options = options;
@@ -81,7 +81,7 @@ public sealed class MixerSession : IDisposable
         Model.Backend.ControlChanged += OnControlChanged;
     }
 
-    public BabyfaceModel Model { get; }
+    public IMixerDevice Model { get; }
 
     public PanLaw PanLaw => _options.PanLaw;
 
@@ -165,7 +165,7 @@ public sealed class MixerSession : IDisposable
     /// </summary>
     public IReadOnlyList<MixerRow> Rows =>
     [
-        .. Channels.AllSources
+        .. Model.Sources
             .Where(s => s == _current.Source || IsInMix(s) || (ShowAll && (ShowHidden || !IsHidden(s))))
             .Select(s => new MixerRow(s)),
         MixerRow.OutputLevel,
@@ -173,7 +173,7 @@ public sealed class MixerSession : IDisposable
 
     /// <summary>Sources not in the current mix, for adding one.</summary>
     public IReadOnlyList<Source> OffSources =>
-        [.. Channels.AllSources.Where(s => !IsInMix(s) && (ShowHidden || !IsHidden(s)))];
+        [.. Model.Sources.Where(s => !IsInMix(s) && (ShowHidden || !IsHidden(s)))];
 
     public int Selected
     {
@@ -304,18 +304,9 @@ public sealed class MixerSession : IDisposable
 
     private Mix MixOf(Source source, OutputPair pair)
     {
-        var (left, right) = Channels.Outputs(pair);
-        long rawLeft = Model.GetRouteRaw(source, left), rawRight = Model.GetRouteRaw(source, right);
-        if (_written.TryGetValue((pair, source), out var written))
-        {
-            var (l, r) = Levels.Split(written, PanLaw);
-            if (Levels.Even(l) == rawLeft && Levels.Even(r) == rawRight)
-            {
-                return written;
-            }
-        }
-
-        return Levels.Combine(rawLeft, rawRight, PanLaw);
+        return _written.TryGetValue((pair, source), out var written) && Model.Holds(source, pair, written, PanLaw)
+            ? written
+            : Model.GetMix(source, pair, PanLaw);
     }
 
     /// <summary>Writes a mix and remembers it exactly (see <see cref="MixOf(Source)"/>).</summary>
@@ -528,7 +519,7 @@ public sealed class MixerSession : IDisposable
         }
 
         var others = new Dictionary<Source, Mix>();
-        foreach (var other in Channels.AllSources.Where(s => s != source))
+        foreach (var other in Model.Sources.Where(s => s != source))
         {
             var mix = MixOf(other);
             if (!double.IsNegativeInfinity(mix.LevelDb)
@@ -579,7 +570,7 @@ public sealed class MixerSession : IDisposable
 
     /// <summary>The selected input when it has settings (AN1, AN2, IN3, IN4).</summary>
     public Input? SelectedInput =>
-        CurrentRow.Source is { Kind: SourceKind.Input } source && ControlNames.Gain(source.AsInput) is not null
+        CurrentRow.Source is { Kind: SourceKind.Input } source && Channels.HasGain(source.AsInput)
             ? source.AsInput
             : null;
 
@@ -670,7 +661,7 @@ public sealed class MixerSession : IDisposable
         }
     }
 
-    /// <summary>Routes the kernel would send to the wrong address (see <see cref="BabyfaceModel.IsBroken"/>).</summary>
+    /// <summary>Routes the kernel would send to the wrong address (see <see cref="IMixerDevice.IsRouteBroken"/>).</summary>
     public int BrokenRouteCount
     {
         get
@@ -705,7 +696,7 @@ public sealed class MixerSession : IDisposable
         var resync = LoadStatus(out _).State == SyncState.Unknown;
         Log.Info($"Applying preset \"{name}\" from the mixer");
         ApplyResult? result = null;
-        if (!Try(() => result = PresetApplier.Apply(Model, preset, resync)))
+        if (!Try(() => result = Model.Apply(preset, resync)))
         {
             return;
         }
@@ -816,7 +807,7 @@ public sealed class MixerSession : IDisposable
 
         _stale = false;
         _status = LoadStatus(out _);
-        _dirty = _activePresetValue is not null && PresetApplier.Diff(Model, _activePresetValue).Any(c => c.IsAudible);
+        _dirty = _activePresetValue is not null && Model.Diff(_activePresetValue).Any(c => c.IsAudible);
         _brokenCount = Model.BrokenRoutes().Count;
     }
 

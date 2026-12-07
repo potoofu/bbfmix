@@ -1,6 +1,6 @@
 using System.CommandLine;
 using Bbfmix.Core.Alsa;
-using Bbfmix.Core.Babyface;
+using Bbfmix.Core.Devices;
 using Bbfmix.Core.Commands;
 using Bbfmix.Core.Config;
 using Bbfmix.Core.Hotplug;
@@ -107,7 +107,7 @@ internal static class Cli
         IMixerBackend Reopen()
         {
             var fresh = OpenBackend(result);
-            if (new BabyfaceModel(fresh).MissingControls().Count > 0)
+            if (MixerDevices.For(fresh).MissingControls().Count > 0)
             {
                 fresh.Dispose();
                 throw new MixerException("The card that came back is not a Babyface Pro.");
@@ -118,7 +118,7 @@ internal static class Cli
 
         return Run(() =>
         {
-            var model = new BabyfaceModel(backend);
+            var model = MixerDevices.For(backend);
             using var session = new MixerSession(model, new SessionOptions
             {
                 PanLaw = PanLawOf(result),
@@ -176,10 +176,10 @@ internal static class Cli
         command.SetAction(result => Run(result, model =>
         {
             var wanted = result.GetRequiredValue(name);
-            var control = model.Backend.Controls.FirstOrDefault(c => string.Equals(c.Name, wanted, StringComparison.OrdinalIgnoreCase))
+            var control = model.Backend.Controls.FirstOrDefault(c => string.Equals(c.Id.ToString(), wanted, StringComparison.OrdinalIgnoreCase))
                 ?? throw new MixerException($"No control named \"{wanted}\". \"bbfmix dump --raw\" lists them all.");
-            var value = model.Backend.Read(control.Name);
-            Console.WriteLine($"{control.Name} = {model.Describe(control.Name, value)}");
+            var value = model.Backend.Read(control.Id);
+            Console.WriteLine($"{control.Id} = {model.Describe(control.Id, value)}");
         }));
         return command;
     }
@@ -221,13 +221,13 @@ internal static class Cli
                 return exitCode;
             }
 
-            var model = new BabyfaceModel(backend);
+            var model = MixerDevices.For(backend);
             backend.ControlChanged += (_, e) =>
             {
                 try
                 {
-                    var value = backend.Read(e.Name);
-                    Console.WriteLine($"{DateTime.Now:HH:mm:ss.fff}  {e.Name} = {model.Describe(e.Name, value)}");
+                    var value = backend.Read(e.Id);
+                    Console.WriteLine($"{DateTime.Now:HH:mm:ss.fff}  {e.Id} = {model.Describe(e.Id, value)}");
                 }
                 catch (MixerException ex)
                 {
@@ -276,13 +276,13 @@ internal static class Cli
 
     public static bool IsFake(ParseResult result) => result.GetValue(_fakeOption);
 
-    public static string SyncFileFor(IMixerBackend backend) => backend is FakeMixerBackend ? Paths.FakeSyncFile : Paths.SyncFile;
+    public static string SyncFileFor(IMixerBackend backend) => MixerDevices.IsFake(backend) ? Paths.FakeSyncFile : Paths.SyncFile;
 
     public static SyncStatus SyncStatusOf(IMixerBackend backend) =>
         SyncStatus.Of(SyncMarker.Load(SyncFileFor(backend)), backend.CardId, backend.Instance);
 
     public static IMixerBackend OpenBackend(ParseResult result) => result.GetValue(_fakeOption)
-        ? new FakeMixerBackend(Paths.FakeMixerFile)
+        ? MixerDevices.CreateFake(Paths.FakeMixerFile)
         : AlsaMixerBackend.Open(result.GetValue(_cardOption));
 
     public static IMixerBackend? TryOpen(ParseResult result, out int exitCode, bool quietIfMissing = false)
@@ -293,7 +293,7 @@ internal static class Cli
             var backend = OpenBackend(result);
             try
             {
-                CheckControls(new BabyfaceModel(backend));
+                CheckControls(MixerDevices.For(backend));
             }
             catch
             {
@@ -322,10 +322,10 @@ internal static class Cli
     /// Refuses cards that are not a Babyface Pro at all. Warns when only some controls are
     /// missing (older kernels, for example, may not have the Main-Out controls).
     /// </summary>
-    private static void CheckControls(BabyfaceModel model)
+    private static void CheckControls(IMixerDevice model)
     {
         var missing = model.MissingControls();
-        if (missing.Count == ControlNames.AllDefinitions.Count)
+        if (missing.Count == model.ExpectedControlCount)
         {
             throw new MixerException($"{model.Backend.CardName} [{model.Backend.CardId}] has none of the Babyface Pro mixer controls. Pick another card with --card (see \"bbfmix cards\").");
         }
@@ -336,7 +336,7 @@ internal static class Cli
         }
     }
 
-    public static int Run(ParseResult result, Action<BabyfaceModel> action)
+    public static int Run(ParseResult result, Action<IMixerDevice> action)
     {
         using var backend = TryOpen(result, out var exitCode);
         if (backend is null)
@@ -344,7 +344,7 @@ internal static class Cli
             return exitCode;
         }
 
-        return Run(() => action(new BabyfaceModel(backend)));
+        return Run(() => action(MixerDevices.For(backend)));
     }
 
     public static int Run(Action action)

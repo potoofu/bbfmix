@@ -1,5 +1,5 @@
 using System.CommandLine;
-using Bbfmix.Core.Babyface;
+using Bbfmix.Core.Devices;
 using Bbfmix.Core.Config;
 using Bbfmix.Core.Presets;
 using Bbfmix.Core.Logging;
@@ -114,7 +114,7 @@ internal static class PresetCommands
         command.SetAction(result => Cli.Run(result, model =>
         {
             var presetName = result.GetRequiredValue(name);
-            var changes = PresetApplier.Diff(model, Store.Load(presetName));
+            var changes = model.Diff(Store.Load(presetName));
             PrintChanges(model, changes, $"preset \"{presetName}\"");
         }));
         return command;
@@ -179,7 +179,7 @@ internal static class PresetCommands
                 return exitCode;
             }
 
-            var model = new BabyfaceModel(backend);
+            var model = MixerDevices.For(backend);
             return Cli.Run(() =>
             {
                 var preset = Store.Load(presetName);
@@ -191,12 +191,12 @@ internal static class PresetCommands
 
                 if (result.GetValue(dryRun))
                 {
-                    PrintChanges(model, PresetApplier.Diff(model, preset), $"preset \"{presetName}\"");
+                    PrintChanges(model, model.Diff(preset), $"preset \"{presetName}\"");
                     return;
                 }
 
                 Log.Info($"Applying preset \"{presetName}\" to {backend.CardId}");
-                var applied = PresetApplier.Apply(model, preset, result.GetValue(resync));
+                var applied = model.Apply(preset, result.GetValue(resync));
                 var written = applied.Written;
                 new SyncMarker(backend.CardId, backend.Instance, presetName, DateTimeOffset.Now).Save(Cli.SyncFileFor(backend));
 
@@ -226,7 +226,7 @@ internal static class PresetCommands
         return command;
     }
 
-    private static void PrintChanges(BabyfaceModel model, IReadOnlyList<ControlChange> changes, string what)
+    private static void PrintChanges(IMixerDevice model, IReadOnlyList<ControlChange> changes, string what)
     {
         var audible = changes.Where(c => c.IsAudible).ToList();
         var tiny = changes.Count - audible.Count;
@@ -239,18 +239,13 @@ internal static class PresetCommands
         foreach (var change in audible)
         {
             var note = change.IsBroken ? "   (can't be changed until replug)" : "";
-            Console.WriteLine($"  {change.Control}: {Short(model, change.Control, change.Current)} → {Short(model, change.Control, change.Target)}{note}");
+            Console.WriteLine($"  {change.Control}: {model.Describe(change.Control, change.Current, brief: true)} → {model.Describe(change.Control, change.Target, brief: true)}{note}");
         }
 
         Console.WriteLine(audible.Count == 0
             ? $"{tiny} tiny change{(tiny == 1 ? "" : "s")} (under 0.05 dB or below {Levels.SilentBelowDb} dB), nothing audible."
             : $"{audible.Count} change{(audible.Count == 1 ? "" : "s")}" + (tiny > 0 ? $", plus {tiny} too small to hear." : "."));
     }
-
-    private static string Short(BabyfaceModel model, string control, long raw) =>
-        ControlNames.KindOf(control) == ValueKind.Volume
-            ? Levels.FormatDb(Levels.RawToDb(raw))
-            : model.Describe(control, raw).Split(" (raw", 2)[0];
 
     private static Preset? TryLoad(PresetStore store, string name)
     {

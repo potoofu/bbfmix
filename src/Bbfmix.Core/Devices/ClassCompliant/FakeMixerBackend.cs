@@ -1,8 +1,9 @@
 using System.Text.Json;
-using Bbfmix.Core.Babyface;
+using Bbfmix.Core.Devices;
+using Bbfmix.Core.Mixer;
 using Bbfmix.Core.Logging;
 
-namespace Bbfmix.Core.Mixer;
+namespace Bbfmix.Core.Devices.ClassCompliant;
 
 /// <summary>
 /// In-memory <see cref="IMixerBackend"/> with exactly the Babyface Pro's controls.

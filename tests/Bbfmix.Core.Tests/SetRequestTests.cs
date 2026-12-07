@@ -1,4 +1,5 @@
-using Bbfmix.Core.Babyface;
+using Bbfmix.Core.Devices;
+using Bbfmix.Core.Devices.ClassCompliant;
 using Bbfmix.Core.Commands;
 using Bbfmix.Core.Mixer;
 
@@ -52,7 +53,7 @@ public class SetRequestTests
         Assert.Equal(new PadSet(Input.AN1, false), Parse("an1 pad off"));
         Assert.Equal(new SensitivitySet(Input.IN4, LineSensitivity.Plus4dBu), Parse("in4 sens +4dbu"));
         Assert.Equal(new ClockSet(ClockSource.Internal), Parse("clock internal"));
-        Assert.Equal(new SwitchSet("spdif-optical", ControlNames.SpdifOptical, true), Parse("spdif-optical on"));
+        Assert.Equal(new SwitchSet("spdif-optical", DeviceSwitch.SpdifOptical, true), Parse("spdif-optical on"));
     }
 
     [Theory]
@@ -76,7 +77,7 @@ public class SetRequestTests
     public void Apply_changes_the_mixer()
     {
         using var backend = new FakeMixerBackend();
-        var model = new BabyfaceModel(backend);
+        var model = new ClassCompliantDevice(backend);
 
         Parse("phones pcm-ph3 0", "l100").Apply(model, PanLaw.ConstantPower);
         Parse("phones level -6.0206").Apply(model, PanLaw.ConstantPower);

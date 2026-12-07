@@ -327,8 +327,7 @@ Only read: nothing was written to the unit in PC mode.
 - **Names are not unique: a control is its name and index.** The matrix and
   the output masters are all "… Playback Volume", and per-source controls
   keep the source's number as index (`AN2 Phase Switch` is index 1).
-  bbfmix's CC backend looks controls up by name only; PC mode needs name
-  and index.
+  bbfmix's backend identifies controls by name and index (`ControlId`).
 - **Sources:** AN1 to AN4 (mono), then the pairs AS1/2, ADAT3/4, ADAT5/6,
   ADAT7/8 and PB1 to PB6 (playback channels 1/2 … 11/12). Playback comes in
   pairs, so a CC route of one playback channel (such as "PCM AN2 → PH3")

@@ -1,7 +1,7 @@
 using System.CommandLine;
 using System.Runtime.InteropServices;
 using Bbfmix.Core.Alsa;
-using Bbfmix.Core.Babyface;
+using Bbfmix.Core.Devices;
 using Bbfmix.Core.Config;
 using Bbfmix.Core.Hotplug;
 using Bbfmix.Core.Logging;
@@ -104,14 +104,13 @@ internal static class DebugInfoCommand
     private static IReadOnlyList<string> Babyface(ParseResult result)
     {
         using var backend = Cli.OpenBackend(result);
-        var model = new BabyfaceModel(backend);
+        var model = MixerDevices.For(backend);
         var status = SyncStatus.Of(SyncMarker.Load(Cli.SyncFileFor(backend)), backend.CardId, backend.Instance);
         var broken = model.BrokenRoutes();
-        var known = ControlNames.AllDefinitions.Count(d => backend.HasControl(d.Name));
         return
         [
             $"card       {backend.CardName} [{backend.CardId}]",
-            $"controls   {backend.Controls.Count} ({known} of {ControlNames.AllDefinitions.Count()} bbfmix knows)",
+            $"controls   {backend.Controls.Count} ({model.ExpectedControlCount - model.MissingControls().Count} of {model.ExpectedControlCount} bbfmix knows, {SettingNames.Label(model.Mode)})",
             $"sync       {status.State}: {status.Explanation}",
             $"broken     {(broken.Count == 0 ? "none" : $"{broken.Count} routes: {string.Join(", ", broken)}")}",
             $"48V        {string.Join(", ", Channels.AllInputs.Where(Channels.IsMic).Select(i => $"{Channels.Label(i)} {(model.GetPhantom(i) ? "on" : "off")}"))}",

@@ -1,4 +1,5 @@
-using Bbfmix.Core.Babyface;
+using Bbfmix.Core.Devices;
+using Bbfmix.Core.Devices.ClassCompliant;
 using Bbfmix.Core.Config;
 using Bbfmix.Core.Mixer;
 using Bbfmix.Core.Presets;
@@ -13,13 +14,13 @@ public sealed class MixerSessionTests : IDisposable
     private static readonly Source PcmPh3 = Source.FromPlayback(Output.PH3);
 
     private readonly FakeMixerBackend _backend = new();
-    private readonly BabyfaceModel _model;
+    private readonly ClassCompliantDevice _model;
     private readonly DirectoryInfo _dir = Directory.CreateTempSubdirectory("bbfmix-session-");
     private readonly PresetStore _store;
 
     public MixerSessionTests()
     {
-        _model = new BabyfaceModel(_backend);
+        _model = new ClassCompliantDevice(_backend);
         _store = new PresetStore(Path.Combine(_dir.FullName, "presets"));
     }
 

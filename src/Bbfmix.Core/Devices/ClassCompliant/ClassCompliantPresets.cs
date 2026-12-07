@@ -1,27 +1,69 @@
-using Bbfmix.Core.Babyface;
-using Bbfmix.Core.Mixer;
 using Bbfmix.Core.Logging;
+using Bbfmix.Core.Presets;
 
-namespace Bbfmix.Core.Presets;
+namespace Bbfmix.Core.Devices.ClassCompliant;
 
-/// <summary>One control a preset would change.</summary>
-/// <param name="IsAudible">False for changes nobody can hear: volume differences under 0.05 dB,
-/// or between two values that are both below <see cref="Levels.SilentBelowDb"/>.</param>
-/// <param name="IsBroken">The kernel has this route's address wrong until the Babyface is replugged,
-/// so applying skips it (see <see cref="BabyfaceModel.IsBroken"/>).</param>
-public sealed record ControlChange(string Control, long Current, long Target, bool IsAudible, bool IsBroken = false);
-
-/// <summary>Result of <see cref="PresetApplier.Apply"/>.</summary>
-/// <param name="Skipped">Routes that need a change but were left alone because the kernel has their address wrong.</param>
-public sealed record ApplyResult(int Written, IReadOnlyList<string> Skipped);
-
-/// <summary>Compares a preset with the mixer and writes it.</summary>
-public static class PresetApplier
+/// <summary>How a preset becomes the kernel's class-compliant controls, and how it is applied.</summary>
+public static class ClassCompliantPresets
 {
-    public static IReadOnlyList<ControlChange> Diff(BabyfaceModel model, Preset preset)
+    /// <summary>
+    /// The raw value of every control this preset decides: all 288 routes, 48V, PAD,
+    /// sensitivity and device settings, and the listed gains and output levels.
+    /// </summary>
+    public static IReadOnlyDictionary<string, long> TargetValues(Preset preset)
+    {
+        var values = new Dictionary<string, long>(StringComparer.Ordinal);
+
+        foreach (var pair in Channels.AllPairs)
+        {
+            var (left, right) = Channels.Outputs(pair);
+            preset.Mixes.TryGetValue(pair, out var mix);
+            foreach (var source in Channels.AllSources)
+            {
+                var (rawLeft, rawRight) = mix is not null && mix.TryGetValue(source, out var m)
+                    ? Levels.Split(m, preset.PanLaw)
+                    : (0, 0);
+                values[ControlNames.Route(source, left)] = Levels.Even(rawLeft);
+                values[ControlNames.Route(source, right)] = Levels.Even(rawRight);
+            }
+        }
+
+        foreach (var input in Preset.ConfigurableInputs)
+        {
+            var settings = preset.Inputs.TryGetValue(input, out var s) ? s : Preset.DefaultSettings(input);
+            if (settings.GainDb is { } gain)
+            {
+                values[ControlNames.Gain(input)!] = Channels.IsMic(input) ? Levels.MicGainRaw(gain) : Levels.LineGainRaw(gain);
+            }
+
+            if (Channels.IsMic(input))
+            {
+                values[ControlNames.Phantom(input)!] = settings.Phantom == true ? 1 : 0;
+                values[ControlNames.Pad(input)!] = settings.Pad == true ? 1 : 0;
+            }
+            else
+            {
+                values[ControlNames.Sensitivity(input)!] = (long)(settings.Sensitivity ?? LineSensitivity.Minus10dBV);
+            }
+        }
+
+        values[ControlNames.ClockSource] = (long)preset.Device.Clock;
+        values[ControlNames.SpdifOptical] = preset.Device.SpdifOptical ? 1 : 0;
+        values[ControlNames.SpdifPro] = preset.Device.SpdifPro ? 1 : 0;
+        values[ControlNames.SpdifEmphasis] = preset.Device.SpdifEmphasis ? 1 : 0;
+
+        foreach (var (output, db) in preset.OutputLevels)
+        {
+            values[ControlNames.OutputLevel(output)] = Levels.DbToRaw(db) & ~1L; // even values only, see ClassCompliantDevice
+        }
+
+        return values;
+    }
+
+    public static IReadOnlyList<ControlChange> Diff(ClassCompliantDevice model, Preset preset)
     {
         var changes = new List<ControlChange>();
-        foreach (var (control, target) in preset.TargetValues().OrderBy(kv => kv.Key, StringComparer.Ordinal))
+        foreach (var (control, target) in TargetValues(preset).OrderBy(kv => kv.Key, StringComparer.Ordinal))
         {
             var current = model.Backend.Read(control);
             var broken = model.IsBroken(control);
@@ -62,15 +104,15 @@ public static class PresetApplier
     /// and after plug-in its cached value may not be what the device has (see docs/hardware.md).
     /// Switches and the clock are never toggled for this, because a 48V or clock pulse is not
     /// harmless. Volume controls only ever get even values, and routes whose address the kernel has
-    /// wrong are skipped (see <see cref="BabyfaceModel.IsBroken"/>).
+    /// wrong are skipped (see <see cref="ClassCompliantDevice.IsBroken"/>).
     /// </summary>
-    public static ApplyResult Apply(BabyfaceModel model, Preset preset, bool resync)
+    public static ApplyResult Apply(ClassCompliantDevice model, Preset preset, bool resync)
     {
         var backend = model.Backend;
         var written = 0;
         var skipped = new List<string>();
         using var batch = Log.Batch(); // the writes are details; the summary below is the news
-        foreach (var (control, target) in preset.TargetValues())
+        foreach (var (control, target) in TargetValues(preset))
         {
             var isVolume = ControlNames.KindOf(control) == ValueKind.Volume;
             var raw = backend.Read(control);

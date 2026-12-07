@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace Bbfmix.Core.Babyface;
+namespace Bbfmix.Core.Devices;
 
 /// <summary>How a mono source is spread over a stereo output pair.</summary>
 public enum PanLaw

@@ -1,4 +1,4 @@
-namespace Bbfmix.Core.Babyface;
+namespace Bbfmix.Core.Devices;
 
 /// <summary>Hardware inputs, in the kernel's order (= capture AUX0..AUX11).</summary>
 public enum Input
@@ -132,6 +132,9 @@ public static class Channels
     public static bool IsMic(Input input) => input is Input.AN1 or Input.AN2;
 
     public static bool IsLine(Input input) => input is Input.IN3 or Input.IN4;
+
+    /// <summary>True for the analog inputs, which have a gain: AN1, AN2 (mic), IN3, IN4 (line).</summary>
+    public static bool HasGain(Input input) => IsMic(input) || IsLine(input);
 
     private static readonly Dictionary<string, Input> _inputAliases = new(StringComparer.OrdinalIgnoreCase)
     {

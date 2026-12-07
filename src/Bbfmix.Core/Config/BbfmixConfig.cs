@@ -1,5 +1,5 @@
 using System.Text;
-using Bbfmix.Core.Babyface;
+using Bbfmix.Core.Devices;
 using Bbfmix.Core.PipeWire;
 
 namespace Bbfmix.Core.Config;

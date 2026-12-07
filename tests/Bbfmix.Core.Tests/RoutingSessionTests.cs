@@ -1,4 +1,5 @@
-using Bbfmix.Core.Babyface;
+using Bbfmix.Core.Devices;
+using Bbfmix.Core.Devices.ClassCompliant;
 using Bbfmix.Core.Config;
 using Bbfmix.Core.Mixer;
 using Bbfmix.Core.PipeWire;
@@ -11,12 +12,12 @@ public sealed class RoutingSessionTests : IDisposable
 {
     private readonly DirectoryInfo _dir = Directory.CreateTempSubdirectory("bbfmix-routing-");
     private readonly FakeMixerBackend _backend = new();
-    private readonly BabyfaceModel _model;
+    private readonly ClassCompliantDevice _model;
     private readonly FakeHost _host;
 
     public RoutingSessionTests()
     {
-        _model = new BabyfaceModel(_backend);
+        _model = new ClassCompliantDevice(_backend);
         _host = new FakeHost(Path.Combine(_dir.FullName, "pipewire.conf.d"));
         Directory.CreateDirectory(_host.ConfigDir);
     }

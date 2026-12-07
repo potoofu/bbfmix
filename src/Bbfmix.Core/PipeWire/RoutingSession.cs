@@ -1,5 +1,5 @@
 using System.Text.RegularExpressions;
-using Bbfmix.Core.Babyface;
+using Bbfmix.Core.Devices;
 using Bbfmix.Core.Config;
 using Bbfmix.Core.Hotplug;
 using Bbfmix.Core.Logging;
@@ -27,7 +27,7 @@ public enum GeneratedFileState
 /// profile, how each virtual device reaches the hardware mixer, and writing the generated file.
 /// Edits stay in memory until <see cref="Write"/>.
 /// </summary>
-public sealed partial class RoutingSession(BabyfaceModel model, PanLaw panLaw, string configFile, IPipeWireHost host)
+public sealed partial class RoutingSession(IMixerDevice model, PanLaw panLaw, string configFile, IPipeWireHost host)
 {
     private PipeWireProfile _saved = BbfmixConfig.Load(configFile).PipeWire;
 

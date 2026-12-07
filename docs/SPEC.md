@@ -59,11 +59,16 @@ tests/
 ### Core concepts
 
 - **`IMixerBackend`**: find the card, list controls, read, write, and raise an
-  event when a control changes. Two implementations: `AlsaMixerBackend` (real
-  device) and `FakeMixerBackend` (in memory, for tests and `--fake` runs).
-- **`BabyfaceModel`**: typed view on top of the backend. Inputs, playback
-  channels and outputs by name (see hardware.md), the route matrix, output
-  levels, input settings. Knows the control names; nothing else does.
+  event when a control changes. A control is its name and index. Implementations:
+  `AlsaMixerBackend` (real device), `ReconnectingBackend` (survives a replug)
+  and the fakes (in memory, for tests and `--fake` runs).
+- **`IMixerDevice`** (`Bbfmix.Core/Devices`): typed view on top of the backend
+  for what both USB modes share. Inputs, playback channels and outputs by name
+  (see hardware.md), the sources, the route matrix as mixes, output levels,
+  input settings, clock, and how a preset is applied. One implementation per
+  mode, each in its own folder with its control names and quirks
+  (`Devices/ClassCompliant` today); nothing else knows the control names.
+  `MixerDevices` picks the implementation for a card.
 - **Mixes**: what an output pair hears. Each source in a mix has a level in dB
   and, for mono sources, a pan. Converting a (level, pan) pair to the two raw
   route values happens in one place.
@@ -401,11 +406,15 @@ Steps:
       driver 0.2.8: 240 controls in `Fixtures/babyface-pc-controls.txt`,
       notes in hardware.md. Controls are identified by name and index.
 - [ ] Device layer: detect the mode from the USB ID and the card's
-      controls. A second model next to `BabyfaceModel` for the driver's
+      controls. A second model next to the class-compliant one for the driver's
       controls (its own names, scales and crosspoint law: the driver puts
       0 dB at 0x16a0 for mono sources), behind a common interface for what
       both modes share (routes, output levels, gains, 48V, PAD). A fake
       backend for PC mode, so the tests don't need the device.
+      Progress: controls by name and index (`ControlId`); `IMixerDevice`
+      with class-compliant mode behind it in `Devices/ClassCompliant`, and
+      an architecture test for the boundary. Still to do: the PC-mode
+      device and its fake, detection and opening.
 - [ ] Without the driver in PC mode: bbfmix finds no card, says the unit is
       in PC mode, and shows how to install the driver or switch back.
 - [ ] Setup screen and `bbfmix mode`: the current mode, whether the driver

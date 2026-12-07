@@ -1,5 +1,5 @@
 using System.Text;
-using Bbfmix.Core.Babyface;
+using Bbfmix.Core.Devices;
 using Bbfmix.Core.Config;
 using Tomlyn.Model;
 
@@ -149,7 +149,7 @@ public static class PresetToml
 
         foreach (var key in table.Keys)
         {
-            if (!Channels.TryParseInput(key, out var input) || ControlNames.Gain(input) is null)
+            if (!Channels.TryParseInput(key, out var input) || !Channels.HasGain(input))
             {
                 throw r.Error($"has [inputs.{key}], but only an1, an2, in3 and in4 have settings.");
             }

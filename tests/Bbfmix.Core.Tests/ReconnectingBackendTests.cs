@@ -1,4 +1,5 @@
-using Bbfmix.Core.Babyface;
+using Bbfmix.Core.Devices;
+using Bbfmix.Core.Devices.ClassCompliant;
 using Bbfmix.Core.Mixer;
 using Bbfmix.Core.Presets;
 using Bbfmix.Core.Session;
@@ -68,7 +69,7 @@ public sealed class ReconnectingBackendTests
     {
         var first = new FakeMixerBackend();
         using var device = new ReconnectingBackend(first);
-        var model = new BabyfaceModel(device);
+        var model = new ClassCompliantDevice(device);
         model.SetMix(Source.FromPlayback(Output.AN2), OutputPair.Phones, new Mix(0, 0), PanLaw.ConstantPower);
         model.SetMix(Source.FromPlayback(Output.PH4), OutputPair.Phones, new Mix(0, 0), PanLaw.ConstantPower);
         var dir = Directory.CreateTempSubdirectory("bbfmix-test-");
