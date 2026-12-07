@@ -110,25 +110,31 @@ internal static class Cli
         var syncFile = SyncFileFor(opened);
 
         // The mixer keeps running when the Babyface is unplugged, and carries on with the same
-        // sessions when it comes back (see ReconnectingBackend).
+        // sessions when it comes back (see ReconnectingBackend). When it comes back in the other
+        // USB mode, the mixer starts again with a device for that mode.
         using var backend = new ReconnectingBackend(opened);
-        var mode = MixerDevices.ModeOf(opened);
         IMixerBackend Reopen()
         {
             var fresh = OpenBackend(result);
-            var device = MixerDevices.For(fresh);
-            if (device.MissingControls().Count > 0 || device.Mode != mode)
+            if (MixerDevices.For(fresh).MissingControls().Count > 0)
             {
                 fresh.Dispose();
-                throw new MixerException(device.Mode != mode
-                    ? $"The Babyface came back in {SettingNames.Label(device.Mode)}. Quit and start bbfmix again."
-                    : "The card that came back is not a Babyface Pro.");
+                throw new MixerException("The card that came back is not a Babyface Pro.");
             }
 
             return fresh;
         }
 
         return Run(() =>
+        {
+            string? notice = null;
+            while (RunMixer(notice) == TuiExit.ModeChanged)
+            {
+                notice = $"The Babyface came back in {SettingNames.Label(MixerDevices.ModeOf(backend))}.";
+            }
+        });
+
+        TuiExit RunMixer(string? notice)
         {
             var model = MixerDevices.For(backend);
             using var session = new MixerSession(model, new SessionOptions
@@ -145,8 +151,13 @@ internal static class Cli
                 ? new RoutingSession(model, PanLawOf(result), FakeConfigFile(), new FakePipeWireHost(Path.Combine(Paths.StateDir, "fake-pipewire.conf.d")))
                 : new RoutingSession(model, PanLawOf(result), Paths.ConfigFile, new SystemPipeWireHost());
             backend.StartMonitoring();
-            TuiApp.Run(session, routing, IsFake(result) ? null : new HotplugSetup(Paths), backend, Reopen);
-        });
+            if (notice is not null)
+            {
+                session.Notice(notice);
+            }
+
+            return TuiApp.Run(session, routing, IsFake(result) ? null : new HotplugSetup(Paths), backend, Reopen);
+        }
     }
 
     private static Command BuildMode()

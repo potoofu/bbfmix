@@ -854,6 +854,9 @@ public sealed class MixerSession : IDisposable
         }
     }
 
+    /// <summary>Shows a message in the mixer's status line, as the session's own messages are.</summary>
+    public void Notice(string message) => Say(message);
+
     private void Say(string message)
     {
         Log.Debug("mixer: " + message);

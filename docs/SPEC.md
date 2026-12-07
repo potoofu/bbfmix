@@ -437,17 +437,26 @@ Steps:
       dimmed. CLI: `set` and `dump` cover them.
 - [ ] Presets: a preset records the mode it was saved in. Applying one from
       the other mode applies what both modes share and lists what it skips.
+      Seen on hardware: a CC preset with single playback channels would mute
+      everything in PC mode, and its AutoSync clock would become Optical In.
+      Until this is done, applying must not silently do that.
 - [ ] Hotplug: the udev rule and service also match `2a39:3fc0`. The driver
       restores its own mixer across re-probe and resume; decide whether
       bbfmix still applies the preset there, and check what the unit does
       standalone after a host suspend.
 - [ ] PipeWire profile: the channel layout in PC mode (the driver's capture
       order is AN1-4, AS1/2, ADAT3-8), so virtual devices map to the right
-      channels in both modes.
+      channels in both modes. The playback order is checked by ear. The
+      generated file targets the `-00` nodes, so in PC mode its loopbacks
+      fall back to the default devices (seen: Mic 1 on the phones through
+      the Virtual Microphone); target the mode's nodes, and don't fall back.
 - [ ] With the user, on hardware: ALSA backup, switch to PC mode, install
       the driver, try every new control on unused outputs first, test
       replug and suspend, then switch back to CC mode and check that
-      everything there still works.
+      everything there still works. First session 2026-12-07 (hardware.md):
+      reading, writes on ADAT 7/8, the TUI, playback order by ear, and the
+      switch back all work; the TUI now follows a mode switch. Still to do:
+      the PC-only controls once bbfmix has them, suspend, capture order.
 - [ ] README: the two modes, what each gives, and how to switch.
 
 ## Open questions

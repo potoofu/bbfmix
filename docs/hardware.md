@@ -371,4 +371,32 @@ Only read: nothing was written to the unit in PC mode.
   AN1, AN2, PH3, PH4, AS1, AS2, ADAT3 to 8), 13/14 the FX bus. Node names
   are those of CC mode with `-05` instead of `-00`
   (`alsa_output.usb-RME_Babyface_Pro__<serial>__<usb serial>-05.pro-output-0`).
-  **Unverified** by ear: that the channels really are in that order.
+  Checked by ear (2026-12-07, beeps on one channel at a time, every
+  playback pair at 0 dB into the phones): playback AUX0 and AUX2 are left,
+  AUX1 and AUX3 right, so a playback pair's left goes to an output pair's
+  left. Capture order not checked by ear.
+
+### First session with bbfmix in PC mode (2026-12-07)
+
+- bbfmix found the card, told the mode from its controls, and read all
+  101 controls it uses. `bbfmix mode` saw `3fc0` with the driver bound.
+- Writes on ADAT 7/8 (nothing connected) read back from the driver as
+  calculated: Line 4 at −12 dB pan L30 = 1240, 760 (mono scale, 0 dB =
+  0x16a0); −20 dB on one side of a playback pair = 819; master −6 dB =
+  169. Writing the same values back gave a state file identical to the
+  backup. Not heard, as nothing was connected there.
+- **A class-compliant preset must not be applied in PC mode as it is.**
+  A typical CC preset routes single playback channels (PCM AN2 left, PCM
+  PH4 right); PC mode only has playback pairs, so they drop out and the
+  preset would mute everything. Its clock "AutoSync" maps to "Optical In",
+  which is wrong without an optical signal.
+- **The PipeWire file targets the CC nodes (`-00`).** In PC mode those
+  don't exist, and loopbacks without `node.dont-fallback` linked to the
+  default devices instead: the IN3/IN4 loopbacks took the Virtual
+  Microphone as input, so Mic 1 was heard on the right side of the phones
+  through the desktop sink. Nothing in the hardware matrix routed it.
+- bbfmix's udev rule only matches `3fb0`, so nothing was applied in PC
+  mode. Switching back to CC mode, the hotplug service applied the preset
+  and PipeWire relinked to the `-00` nodes, as after any replug.
+- A running TUI waited forever after the switch, because it refused a card
+  in the other mode. It now starts again with a device for the new mode.
