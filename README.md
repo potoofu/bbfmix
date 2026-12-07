@@ -100,6 +100,128 @@ Use `-r linux-arm64` on ARM.
 
 The screens: `M` mixer, `R` routing, `S` setup, and `D` DSP in PC mode.
 
+## A starting setup
+
+The Babyface's channels have short names, and every output name appears
+twice. This section explains them and sets up a common layout: computer
+sound on the speakers and the headphones, and Mic 1 as the microphone.
+
+### The names
+
+| Name | Label in bbfmix | What it is | PipeWire channel |
+|---|---|---|---|
+| **Inputs** | | | |
+| AN1, AN2 | Mic 1, Mic 2 | the two XLR mic inputs (with 48V and PAD) | AUX0, AUX1 |
+| IN3, IN4 | Line 3, Line 4 | the two jack inputs (line or instrument) | AUX2, AUX3 |
+| AS1, AS2 | S/PDIF L, R | optical input in S/PDIF format | AUX4, AUX5 |
+| ADAT3 … ADAT8 | ADAT 3 … 8 | optical input in ADAT format | AUX6 … AUX11 |
+| **Outputs** | | | |
+| AN1/2 | Main | the main outputs, usually speakers | AUX0, AUX1 |
+| PH3/4 | Phones | the headphone outputs | AUX2, AUX3 |
+| AS1/2, ADAT3/4 … | S/PDIF, ADAT | the optical output | AUX4 … AUX11 |
+
+Outputs come in two forms. **AN1/2** is the main output itself. **PCM AN1/2**
+(`pcm-an1`, `pcm-an2`) is a playback channel: what the computer plays on
+channels 1 and 2. A playback channel is silent until the Babyface's mixer
+routes it to an output, and bbfmix's mixer is where you set that up. The usual
+routing sends each playback pair to its own output: PCM AN1/2 to Main, PCM
+PH3/4 to Phones.
+
+In PipeWire (with the Babyface in the **Pro Audio** profile) the channels
+are only numbered `AUX0` and up. That is why bbfmix makes virtual devices with
+readable names on top of them.
+
+### 1. The mixer
+
+Route each playback pair to its output, left to left and right to right:
+
+```bash
+bbfmix set main pcm-an1 0 --pan l100
+```
+
+```bash
+bbfmix set main pcm-an2 0 --pan r100
+```
+
+```bash
+bbfmix set phones pcm-ph3 0 --pan l100
+```
+
+```bash
+bbfmix set phones pcm-ph4 0 --pan r100
+```
+
+Optionally, hear your microphone in the headphones with no delay, straight
+through the hardware mixer:
+
+```bash
+bbfmix set phones mic1 -20
+```
+
+If the microphone needs phantom power (condenser microphones do; most dynamic
+ones don't), turn on 48V. Set the mic gain with the knob on the unit, or with
+`bbfmix set mic1 gain 30`.
+
+```bash
+bbfmix set mic1 48v on
+```
+
+Save it all as a preset, and make it the active preset, which hotplug applies
+whenever the Babyface is plugged in (applying it changes nothing now, as the
+mixer already matches):
+
+```bash
+bbfmix preset save desktop
+```
+
+```bash
+bbfmix preset apply desktop
+```
+
+The same works in the mixer: `Tab` picks Main or Phones, `+` adds a source,
+`,` and `.` pan it, and `p` then `n` saves the preset and makes it active. In PC mode, playback
+comes in pairs, so the route is one line per output:
+`bbfmix set main pcm-an12 0` and `bbfmix set phones pcm-ph34 0`.
+
+### 2. Virtual devices in PipeWire
+
+Add this to `~/.config/bbfmix/config.toml`:
+
+```toml
+[[pipewire.sink]]                    # apps play into it
+name = "desktop"
+description = "Desktop"              # the name apps show
+playback = ["pcm-ph3", "pcm-ph4"]    # the headphones (via the mixer above)
+default = true
+
+[[pipewire.sink]]
+name = "speakers"
+description = "Speakers"
+playback = ["pcm-an1", "pcm-an2"]    # the main outputs
+
+[[pipewire.source]]                  # apps record from it
+name = "mic"
+description = "Microphone"
+inputs = ["an1"]                     # Mic 1, on both sides
+default = true
+```
+
+Then write PipeWire's file and restart PipeWire, which briefly stops all
+audio:
+
+```bash
+bbfmix pw generate
+```
+
+```bash
+bbfmix pw restart
+```
+
+Apps now see "Desktop", "Speakers" and "Microphone", with Desktop and
+Microphone as the defaults. The Routing screen (`R`) does the same and shows
+which output each device ends up on. A source can mix several inputs: with
+`inputs = ["an1", "in4"]`, Mic 1 and Line 4 make up one microphone.
+
 ## USB modes
 
 The Babyface has two USB modes, and bbfmix works in both. The mode is chosen on

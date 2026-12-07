@@ -30,7 +30,7 @@ internal static class Cli
 
     private static readonly Option<bool> _fakePcOption = new("--fake-pc")
     {
-        Description = "Like --fake, with a simulated Babyface in PC mode (driver snd-usb-babyface-pro). It starts afresh on every run.",
+        Description = "Like --fake, with a simulated Babyface in PC mode (driver snd-usb-babyface-pro). Its state is kept in ~/.local/state/bbfmix/fake-mixer-pc.json.",
         Recursive = true,
     };
 
