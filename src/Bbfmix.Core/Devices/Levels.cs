@@ -170,6 +170,24 @@ public static class Levels
         }
     }
 
+    /// <summary>
+    /// Level and balance of a stereo pair whose left side is at <paramref name="leftDb"/> and right
+    /// side at <paramref name="rightDb"/>: the louder side sets the level. Inverse of splitting a
+    /// mix with <see cref="PanLaw.Balance"/>.
+    /// </summary>
+    public static Mix BalanceOf(double leftDb, double rightDb)
+    {
+        double l = double.IsNegativeInfinity(leftDb) ? 0 : Math.Pow(10, leftDb / 20);
+        double r = double.IsNegativeInfinity(rightDb) ? 0 : Math.Pow(10, rightDb / 20);
+        if (l <= 0 && r <= 0)
+        {
+            return new Mix(double.NegativeInfinity, 0);
+        }
+
+        var pan = l == r ? 0 : l > r ? -(1 - r / l) * 100 : (1 - l / r) * 100;
+        return new Mix(Math.Max(leftDb, rightDb), pan);
+    }
+
     // Faders (the TUI's level bars and keys). A fader runs linearly in dB from FaderFloorDb to
     // MaxDb; below the floor is off.
 

@@ -25,6 +25,12 @@ public sealed record Preset
 {
     public string? Description { get; init; }
 
+    /// <summary>
+    /// The USB mode the preset was written for. Presets from before bbfmix knew PC mode have none
+    /// in their file and are class-compliant. See <see cref="PresetModes"/> for using one in the other mode.
+    /// </summary>
+    public DeviceMode Mode { get; init; } = DeviceMode.ClassCompliant;
+
     /// <summary>The pan law the mix levels and pans in this preset were written with.</summary>
     public PanLaw PanLaw { get; init; } = PanLaw.ConstantPower;
 
@@ -113,6 +119,7 @@ public sealed record Preset
         return new Preset
         {
             Description = description,
+            Mode = model.Mode,
             PanLaw = law,
             Device = new DeviceSettings(
                 model.GetClockSource(),

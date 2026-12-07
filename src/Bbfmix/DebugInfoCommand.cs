@@ -49,7 +49,7 @@ internal static class DebugInfoCommand
                 var config = Cli.LoadConfig();
                 return
                 [
-                    $"active preset  {config.ActivePreset ?? "none"}",
+                    $"active preset  {config.ActivePreset ?? "none"} (class-compliant), {config.ActivePresetPc ?? "none"} (PC mode)",
                     $"pan law        {config.PanLaw}",
                     $"hidden         {(config.Hidden.Count == 0 ? "none" : string.Join(", ", config.Hidden))}",
                     $"presets        {string.Join(", ", PresetCommands.Store.List())}",

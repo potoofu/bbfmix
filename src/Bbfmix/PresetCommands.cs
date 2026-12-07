@@ -26,7 +26,7 @@ internal static class PresetCommands
 
     private static Command BuildList()
     {
-        var command = new Command("list", "List saved presets. * marks the active one (applied on plug-in).");
+        var command = new Command("list", "List saved presets with the USB mode they were saved in (CC: class-compliant, PC: PC mode). * marks the active one of each mode (applied on plug-in).");
         command.SetAction(_ => Cli.Run(() =>
         {
             var names = Store.List();
@@ -36,20 +36,23 @@ internal static class PresetCommands
                 return;
             }
 
-            var active = Cli.LoadConfig().ActivePreset;
+            var config = Cli.LoadConfig();
             foreach (var name in names)
             {
-                string description;
+                string description, mode = "", mark = " ";
                 try
                 {
-                    description = Store.Load(name).Description ?? "";
+                    var preset = Store.Load(name);
+                    description = preset.Description ?? "";
+                    mode = preset.Mode == DeviceMode.Pro ? "PC" : "CC";
+                    mark = config.ActivePresetFor(preset.Mode) == name ? "*" : " ";
                 }
                 catch (ConfigException ex)
                 {
                     description = "(broken: " + ex.Message + ")";
                 }
 
-                Console.WriteLine($"{(name == active ? "*" : " ")} {name,-20} {description}");
+                Console.WriteLine($"{mark} {name,-20} {mode,-3} {description}");
             }
         }));
         return command;
@@ -114,8 +117,9 @@ internal static class PresetCommands
         command.SetAction(result => Cli.Run(result, model =>
         {
             var presetName = result.GetRequiredValue(name);
-            var changes = model.Diff(Store.Load(presetName));
-            PrintChanges(model, changes, $"preset \"{presetName}\"");
+            var fit = PresetModes.For(Store.Load(presetName), model);
+            PrintFit(fit, model.Mode);
+            PrintChanges(model, model.Diff(fit.Preset), $"preset \"{presetName}\"");
         }));
         return command;
     }
@@ -128,22 +132,39 @@ internal static class PresetCommands
         var dryRun = new Option<bool>("--dry-run") { Description = "Only show what would change." };
         var ifPresent = new Option<bool>("--if-present") { Description = "Exit quietly when no Babyface is connected or no preset is active." };
         var boost = new Option<bool>("--allow-boost") { Description = "Allow presets with levels above 0 dB." };
+        var otherMode = new Option<bool>("--other-mode")
+        {
+            Description = "Apply a preset saved in the other USB mode even though parts of it can't be used in this one (those are left out).",
+        };
         var command = new Command("apply", "Write a preset to the mixer and make it the active preset.")
         {
-            name, active, resync, dryRun, ifPresent, boost,
+            name, active, resync, dryRun, ifPresent, boost, otherMode,
         };
         command.SetAction(result =>
         {
             var quiet = result.GetValue(ifPresent);
+            if (result.GetValue(active) && result.GetValue(name) is not null)
+            {
+                Console.Error.WriteLine("bbfmix: give either a preset name or --active, not both.");
+                return 2;
+            }
+
+            if (!result.GetValue(active) && string.IsNullOrEmpty(result.GetValue(name)))
+            {
+                Console.Error.WriteLine("bbfmix: name a preset, or use --active.");
+                return 2;
+            }
+
+            using var backend = Cli.TryOpen(result, out var exitCode, quietIfMissing: quiet);
+            if (backend is null)
+            {
+                return exitCode;
+            }
+
+            var model = MixerDevices.For(backend);
             string presetName;
             if (result.GetValue(active))
             {
-                if (result.GetValue(name) is not null)
-                {
-                    Console.Error.WriteLine("bbfmix: give either a preset name or --active, not both.");
-                    return 2;
-                }
-
                 BbfmixConfig config;
                 try
                 {
@@ -155,34 +176,39 @@ internal static class PresetCommands
                     return 1;
                 }
 
-                if (config.ActivePreset is null)
+                // Each USB mode has its own active preset.
+                if (config.ActivePresetFor(model.Mode) is not { } activeName)
                 {
-                    Console.WriteLine("No active preset set; nothing to do. \"bbfmix preset apply <name>\" sets one.");
+                    Console.WriteLine($"No active preset set for {SettingNames.Label(model.Mode)}; nothing to do. \"bbfmix preset apply <name>\" sets one.");
                     return quiet ? 0 : 1;
                 }
 
-                presetName = config.ActivePreset;
+                presetName = activeName;
             }
             else
             {
-                presetName = result.GetValue(name) ?? "";
-                if (presetName.Length == 0)
-                {
-                    Console.Error.WriteLine("bbfmix: name a preset, or use --active.");
-                    return 2;
-                }
+                presetName = result.GetValue(name)!;
             }
 
-            using var backend = Cli.TryOpen(result, out var exitCode, quietIfMissing: quiet);
-            if (backend is null)
-            {
-                return exitCode;
-            }
-
-            var model = MixerDevices.For(backend);
             return Cli.Run(() =>
             {
-                var preset = Store.Load(presetName);
+                var fit = PresetModes.For(Store.Load(presetName), model);
+                var preset = fit.Preset;
+                PrintFit(fit, model.Mode);
+                if (!fit.IsExact && !result.GetValue(otherMode) && !result.GetValue(dryRun))
+                {
+                    if (quiet)
+                    {
+                        // The hotplug service: leave the mixer alone rather than apply half a preset.
+                        Log.Warning($"Not applying preset \"{presetName}\" in {SettingNames.Label(model.Mode)}: {fit.Summary(model.Mode)}");
+                        Console.WriteLine($"Not applied. Save a preset in {SettingNames.Label(model.Mode)}, or apply this one with --other-mode.");
+                        return;
+                    }
+
+                    throw new UsageException($"Not applied. Save a preset in {SettingNames.Label(model.Mode)}, " +
+                        "or add --other-mode to apply the rest of this one anyway (what is listed above is left out, and those routes are turned off).");
+                }
+
                 if (preset.LoudestDb > 0 && !result.GetValue(boost))
                 {
                     throw new UsageException(
@@ -205,9 +231,9 @@ internal static class PresetCommands
                 if (!Cli.IsFake(result))
                 {
                     var config = Cli.LoadConfig();
-                    if (config.ActivePreset != presetName)
+                    if (config.ActivePresetFor(model.Mode) != presetName)
                     {
-                        (config with { ActivePreset = presetName }).Save(Cli.Paths.ConfigFile);
+                        config.WithActivePreset(model.Mode, presetName).Save(Cli.Paths.ConfigFile);
                     }
                 }
 
@@ -224,6 +250,28 @@ internal static class PresetCommands
             });
         });
         return command;
+    }
+
+    /// <summary>For a preset from the other mode: what the translation changes and leaves out.</summary>
+    private static void PrintFit(PresetFit fit, DeviceMode mode)
+    {
+        if (!fit.FromOtherMode)
+        {
+            return;
+        }
+
+        Console.WriteLine(fit.Summary(mode));
+        foreach (var change in fit.Changed)
+        {
+            Console.WriteLine($"  changed: {change}");
+        }
+
+        foreach (var skip in fit.Skipped)
+        {
+            Console.WriteLine($"  left out: {skip}");
+        }
+
+        Console.WriteLine();
     }
 
     private static void PrintChanges(IMixerDevice model, IReadOnlyList<ControlChange> changes, string what)

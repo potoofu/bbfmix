@@ -24,6 +24,8 @@ public static class PresetToml
             # Levels are in dB (0 = unity, up to +6). Pan is -100 (left) .. 0 .. 100 (right).
             # Output pairs: main, phones, spdif, adat34, adat56, adat78.
             # Sources: inputs an1, an2, in3, in4, as1, as2, adat3 .. adat8; playback pcm-an1 .. pcm-adat8.
+            # In PC mode: an1 .. in4, and the stereo pairs as12, adat34 .. adat78, pcm-an12 .. pcm-adat78,
+            # whose pan is a balance.
             """);
         text.AppendLine();
 
@@ -32,6 +34,7 @@ public static class PresetToml
             text.AppendLine($"description = {TomlText.Quote(preset.Description)}");
         }
 
+        text.AppendLine($"mode = {TomlText.Quote(preset.Mode == DeviceMode.Pro ? "pc" : "class-compliant")}  # the USB mode it was saved in");
         text.AppendLine($"pan_law = {TomlText.Quote(BbfmixConfig.FormatPanLaw(preset.PanLaw))}");
         text.AppendLine();
 
@@ -103,16 +106,24 @@ public static class PresetToml
     {
         var r = new TomlReader(source);
         var root = r.Parse(text);
-        r.OnlyKeys(root, "the top level", "description", "pan_law", "device", "inputs", "mixes", "output_levels");
+        r.OnlyKeys(root, "the top level", "description", "mode", "pan_law", "device", "inputs", "mixes", "output_levels");
 
         var panLawText = r.String(root, "pan_law", "the top level");
         var panLaw = panLawText is null
             ? PanLaw.ConstantPower
             : BbfmixConfig.ParsePanLaw(panLawText) ?? throw r.Error($"has an unknown pan_law \"{panLawText}\".");
 
+        var mode = r.String(root, "mode", "the top level")?.ToLowerInvariant() switch
+        {
+            null or "class-compliant" or "cc" => DeviceMode.ClassCompliant,
+            "pc" => DeviceMode.Pro,
+            var other => throw r.Error($"has an unknown mode \"{other}\". Use \"class-compliant\" or \"pc\"."),
+        };
+
         return new Preset
         {
             Description = r.String(root, "description", "the top level"),
+            Mode = mode,
             PanLaw = panLaw,
             Device = ParseDevice(r, r.Table(root, "device", "the top level")),
             Inputs = ParseInputs(r, r.Table(root, "inputs", "the top level")),

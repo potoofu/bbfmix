@@ -204,7 +204,8 @@ was broken and the state was known. Only one replug has been tested.
       strict (unknown keys are errors) and complete (unlisted routes are off).
       `apply` refuses levels above 0 dB without `--allow-boost`, and makes the
       preset the active one (not with `--fake`).
-- [x] `config.toml` with `pan_law`, `active_preset` and `hidden`.
+- [x] `config.toml` with `pan_law`, `active_preset` and `hidden`
+      (`active_preset_pc` since M6: PC mode's own).
 - [x] State confidence (`Known`/`Unknown`), see "Core concepts".
 - [x] `bbfmix-apply.service` and udev rule; `install-hotplug`.
 - [x] Import the user's current matrix as the first preset: `desktop`, saved
@@ -435,11 +436,18 @@ Steps:
 - [ ] Mixer screen: the PC-mode controls where the mode has them (EQ and low
       cut per channel, width, DIM, mono, meters); hidden in CC mode, not
       dimmed. CLI: `set` and `dump` cover them.
-- [ ] Presets: a preset records the mode it was saved in. Applying one from
+- [x] Presets: a preset records the mode it was saved in. Applying one from
       the other mode applies what both modes share and lists what it skips.
       Seen on hardware: a CC preset with single playback channels would mute
       everything in PC mode, and its AutoSync clock would become Optical In.
-      Until this is done, applying must not silently do that.
+      Done 2026-12-07: `mode = "class-compliant" | "pc"` in the file (none:
+      class-compliant). `PresetModes` translates: a left channel panned
+      fully left and its right channel fully right become a stereo pair with
+      a balance, and back; AutoSync becomes Internal in PC mode, Boost
+      becomes −10 dBV in CC mode. When something can't be translated,
+      `preset apply` refuses unless `--other-mode`, the mixer refuses, and
+      the hotplug path (`--active`) leaves the mixer alone. Each mode has
+      its own active preset (`active_preset`, `active_preset_pc`).
 - [ ] Hotplug: the udev rule and service also match `2a39:3fc0`. The driver
       restores its own mixer across re-probe and resume; decide whether
       bbfmix still applies the preset there, and check what the unit does

@@ -74,7 +74,7 @@ public sealed class MixerSession : IDisposable
         _options = options;
         _config = options.Config;
         _status = LoadStatus(out var marker);
-        ActivePreset = marker is not null && _status.State == SyncState.Known ? marker.Preset : _config.ActivePreset;
+        ActivePreset = marker is not null && _status.State == SyncState.Known ? marker.Preset : _config.ActivePresetFor(Model.Mode);
         LoadActivePreset();
         _pair = VisiblePairs.FirstOrDefault(OutputPair.Main);
         _current = Rows[0];
@@ -686,6 +686,15 @@ public sealed class MixerSession : IDisposable
             return;
         }
 
+        var fit = PresetModes.For(preset, Model);
+        if (!fit.IsExact)
+        {
+            Fail($"Preset \"{name}\" not applied. {fit.Summary(Model.Mode)} " +
+                $"\"bbfmix preset diff {name}\" lists them; save a preset in this mode instead.");
+            return;
+        }
+
+        preset = fit.Preset;
         if (preset.LoudestDb > 0 && !_options.AllowBoost)
         {
             Fail($"Preset \"{name}\" has levels up to {Levels.FormatDb(preset.LoudestDb)}. Start with --allow-boost to apply it.");
@@ -714,15 +723,16 @@ public sealed class MixerSession : IDisposable
 
         if (!_options.IsFake)
         {
-            if (!TryUpdateConfig(config => config with { ActivePreset = name }))
+            if (!TryUpdateConfig(config => config.WithActivePreset(Model.Mode, name)))
             {
                 return;
             }
         }
 
         _stale = true;
+        var translated = fit.FromOtherMode ? $" (saved in the other mode, translated{(fit.Changed.Count > 0 ? ": " + string.Join(" ", fit.Changed) : "")})" : "";
         Say(result!.Skipped.Count == 0
-            ? $"Applied preset \"{name}\": {result.Written} control{(result.Written == 1 ? "" : "s")} written."
+            ? $"Applied preset \"{name}\"{translated}: {result.Written} control{(result.Written == 1 ? "" : "s")} written."
             : $"Applied preset \"{name}\", but skipped {result.Skipped.Count} broken route{(result.Skipped.Count == 1 ? "" : "s")}: replug the Babyface and apply again.");
         MessageIsError = result.Skipped.Count > 0;
     }
@@ -762,9 +772,9 @@ public sealed class MixerSession : IDisposable
             Try(() => new SyncMarker(Model.Backend.CardId, Model.Backend.Instance, name, DateTimeOffset.Now).Save(_options.SyncFile));
         }
 
-        if (!_options.IsFake && _config.ActivePreset != name)
+        if (!_options.IsFake && _config.ActivePresetFor(Model.Mode) != name)
         {
-            TryUpdateConfig(config => config with { ActivePreset = name });
+            TryUpdateConfig(config => config.WithActivePreset(Model.Mode, name));
         }
 
         ActivePreset = name;
@@ -783,7 +793,7 @@ public sealed class MixerSession : IDisposable
 
         try
         {
-            _activePresetValue = _options.Presets.Load(ActivePreset);
+            _activePresetValue = PresetModes.For(_options.Presets.Load(ActivePreset), Model).Preset;
         }
         catch (Exception ex) when (ex is ConfigException or IOException)
         {
