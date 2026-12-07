@@ -365,11 +365,10 @@ Only read: nothing was written to the unit in PC mode.
   Switch`, `Meter Post FX Switch`, `FX Send Volume`, `AN 1>2 Switch`,
   `AN1/2 Link Switch`, `MS Processor Switch`.
 - **No meter controls**, although the driver's documentation lists meters.
-- **Units, from the ranges, unverified:** EQ gain −240 to 240 read as
-  tenths of a dB (±24 dB); Q 5 to 1000 as hundredths (0.05 to 10, 100 =
-  1.0 on load); frequencies as Hz (0 on load: what 0 does is unknown);
-  `Dim Level` 0 to 65 as dB of attenuation; `Width` as percent (100 =
-  full stereo).
+- **Units:** EQ gain −240 to 240 is tenths of a dB (±24 dB), Q 5 to 1000
+  hundredths (0.05 to 10, 100 = 1.0 on load), EQ and low-cut frequencies Hz;
+  measured, see below. **Unverified:** `Dim Level` 0 to 65 as dB of
+  attenuation (DIM audibly works); `Width` as percent (100 = full stereo).
 - **Front panel, read-only:** `Front Panel Button` (0 to 6), `Wheel`, `In`,
   `Out`, `Mix`, `Dim`, `DIM Button Press Count`; `Front Panel Selection`
   (3, read-write) tells the driver what the LEDs show.
@@ -386,7 +385,8 @@ Only read: nothing was written to the unit in PC mode.
   Checked by ear (2026-12-07, beeps on one channel at a time, every
   playback pair at 0 dB into the phones): playback AUX0 and AUX2 are left,
   AUX1 and AUX3 right, so a playback pair's left goes to an output pair's
-  left. Capture order not checked by ear.
+  left. Capture AUX0 is AN1 (Mic 1): the EQ measurements below were
+  recorded from it.
 
 ### First session with bbfmix in PC mode (2026-12-07)
 
@@ -414,3 +414,29 @@ Only read: nothing was written to the unit in PC mode.
   and PipeWire relinked to the `-00` nodes, as after any replug.
 - A running TUI waited forever after the switch, because it refused a card
   in the other mode. It now starts again with a device for the new mode.
+
+### Hardware session with the PC-mode package (2026-12-07)
+
+- **Hotplug across a mode switch works.** After switching to PC mode with
+  the new udev rule (3fc0) and service installed, the service ran:
+  `preset apply --active` found no PC preset (`active_preset_pc` unset) and
+  did nothing; `pw follow` rewrote the generated file from the `-00` to the
+  `-05` nodes, restarted PipeWire and set the defaults. All Babyface streams
+  linked to the `-05` nodes.
+- **A desktop sink on PCM AN2 + PCM PH4 (one channel of two pairs) can't be
+  stereo in PC mode**: the driver's mix plays both on the right (AUX1 and
+  AUX3 are the right sides of their pairs). Sinks that should work in both
+  modes use one playback pair, such as PCM PH3/PH4.
+- **EQ, measured** (Mic 1's own noise recorded from capture AUX0 with the EQ
+  on, "EQ for Record" on, compared with the EQ off; median spectra, room
+  noise varies by about ±1 dB): a Bell at 1000 Hz, Q 1.00, set to +3, +6,
+  +12, +18, +24 and −12 dB measured +2.3, +6.0, +12.8, +18.3, +23.1 and
+  −11.9 dB at 1 kHz, about a third of that an octave away. The peak moved
+  with the frequency (150 Hz, 5000 Hz), and Q 5.00 gave a narrow peak. So
+  gain is tenths of a dB, frequency Hz, Q hundredths.
+- **Low cut**: 300 Hz at 6 dB/oct gave −10 dB at 100 Hz and −15 dB at 50 Hz,
+  a first-order high-pass at 300 Hz, so the value is Hz. It works only
+  while `EQ Enable` is on; 0 Hz is off. A band set to frequency 0 was not
+  tried.
+- **DIM**: audibly quieter by ear; the amount (20 on load) not measured.
+

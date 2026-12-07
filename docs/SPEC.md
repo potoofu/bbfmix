@@ -447,9 +447,9 @@ Steps:
       from the default). PC presets save them in `[settings]`; unlisted
       ones go back to the driver's default. Left out: meters (the driver
       0.2.8 has no meter controls), the FX bus (no reverb or echo controls),
-      Stereo Split, Varispeed and the front panel. The units of EQ
-      frequency, gain and Q, low cut and DIM amount are read from the
-      ranges, not checked by ear (marked * in bbfmix).
+      Stereo Split, Varispeed and the front panel. EQ frequency, gain and Q
+      and the low cut were measured on the unit (2026-12-07, hardware.md);
+      the DIM amount is still read from its range (marked * in bbfmix).
 - [x] Presets: a preset records the mode it was saved in. Applying one from
       the other mode applies what both modes share and lists what it skips.
       Seen on hardware: a CC preset with single playback channels would mute
@@ -476,8 +476,10 @@ Steps:
       moves the PipeWire file to the nodes of the mode the unit came back
       in (only the node names change) and restarts PipeWire; it does
       nothing when the file already matches. The preset step has systemd's
-      `-` prefix so a preset that can't be applied doesn't stop it. Still
-      open, on hardware: suspend, and the whole path after a switch.
+      `-` prefix so a preset that can't be applied doesn't stop it. Seen on
+      hardware 2026-12-07: the switch to PC mode ran the service, which
+      moved the file to the `-05` nodes and restarted PipeWire. Still open:
+      suspend, a replug within PC mode, and the switch back.
 - [x] PipeWire profile: the channel layout in PC mode (the driver's capture
       order is AN1-4, AS1/2, ADAT3-8), so virtual devices map to the right
       channels in both modes. The playback order is checked by ear. The
@@ -494,7 +496,8 @@ Steps:
       belongs with the hotplug item (the udev rule must match `3fc0`). The
       capture channels 1 to 12 are in CC order in PC mode too (from the
       driver's port list; not checked by ear), so the layout needs no
-      change; the FX bus (13/14) isn't offered yet.
+      change; the FX bus (13/14) isn't offered yet. Capture AUX0 = AN1 was
+      confirmed on hardware (EQ measurements recorded from it).
 - [ ] With the user, on hardware: ALSA backup, switch to PC mode, install
       the driver, try every new control on unused outputs first, test
       replug and suspend, then switch back to CC mode and check that
@@ -503,6 +506,10 @@ Steps:
       switch back all work; the TUI now follows a mode switch. Still to do:
       the PC-only controls once bbfmix has them, suspend, capture order, and the
       regenerated PipeWire file in both modes (with a replug).
+      Second session 2026-12-07: hotplug into PC mode with `pw follow`, a
+      PC preset, EQ and low cut measured, DIM by ear, capture AN1. Still to
+      do: a replug in PC mode, suspend, the switch back to CC (the
+      PipeWire file must follow back to `-00`), the DIM amount.
 - [x] README: the two modes, what each gives, and how to switch.
       Done 2026-12-07: a "USB modes" section (table of both modes, how to
       switch, what changes for presets, PipeWire, hotplug and a running

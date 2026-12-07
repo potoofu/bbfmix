@@ -48,15 +48,15 @@ public static class ProSettings
             all.Add(Number($"{key}-trim", group, "Trim", new ControlId($"{name} Trim Volume", i), -65, 6, 0, unit: "dB", signed: true));
             all.Add(Switch($"{key}-phase", group, "Phase invert", new ControlId($"{name} Phase Switch", i)));
             all.Add(Switch($"{key}-eq", group, "EQ", $"{name} EQ Enable"));
-            all.Add(Number($"{key}-lowcut", group, "Low cut", $"{name} EQ Low Cut Freq", 0, 20000, 0, unit: "Hz") with { Octaves = true, Unverified = true });
+            all.Add(Number($"{key}-lowcut", group, "Low cut", $"{name} EQ Low Cut Freq", 0, 20000, 0, unit: "Hz") with { Octaves = true });
             all.Add(Choice($"{key}-lowcut-slope", group, "Low cut slope", $"{name} EQ Low Cut Slope", Slopes, 0));
             for (var band = 1; band <= 3; band++)
             {
                 var control = $"{name} EQ Band {band}";
                 all.Add(Choice($"{key}-eq{band}-type", group, $"Band {band} type", $"{control} Type", BandTypes, 0));
-                all.Add(Number($"{key}-eq{band}-freq", group, $"Band {band} frequency", $"{control} Freq", 0, 20000, 0, unit: "Hz") with { Octaves = true, Unverified = true });
-                all.Add(Number($"{key}-eq{band}-gain", group, $"Band {band} gain", $"{control} Gain", -240, 240, 0, unit: "dB", signed: true, scale: 0.1) with { Step = 5, BigStep = 30, Unverified = true });
-                all.Add(Number($"{key}-eq{band}-q", group, $"Band {band} Q", $"{control} Q", 5, 1000, 100, scale: 0.01) with { Step = 10, BigStep = 50, Unverified = true });
+                all.Add(Number($"{key}-eq{band}-freq", group, $"Band {band} frequency", $"{control} Freq", 0, 20000, 0, unit: "Hz") with { Octaves = true });
+                all.Add(Number($"{key}-eq{band}-gain", group, $"Band {band} gain", $"{control} Gain", -240, 240, 0, unit: "dB", signed: true, scale: 0.1) with { Step = 5, BigStep = 30 });
+                all.Add(Number($"{key}-eq{band}-q", group, $"Band {band} Q", $"{control} Q", 5, 1000, 100, scale: 0.01) with { Step = 10, BigStep = 50 });
             }
         }
 
