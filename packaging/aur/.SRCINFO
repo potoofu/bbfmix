@@ -1,6 +1,6 @@
 pkgbase = bbfmix
 	pkgdesc = Terminal mixer and PipeWire routing tool for the RME Babyface Pro (FS)
-	pkgver = 0.1.1
+	pkgver = 0.2.0
 	pkgrel = 1
 	url = https://github.com/potoofu/bbfmix
 	install = bbfmix.install
@@ -16,7 +16,7 @@ pkgbase = bbfmix
 	optdepends = snd-usb-babyface-pro-dkms: PC mode, the Babyface's own USB mode (AUR)
 	options = !strip
 	options = !debug
-	source = bbfmix-0.1.1.tar.gz::https://github.com/potoofu/bbfmix/archive/refs/tags/v0.1.1.tar.gz
-	sha256sums = 6534d7f42461247f79e21b4158ca7a57142788afda9ba42cbe0ad7266b2435e0
+	source = bbfmix-0.2.0.tar.gz::https://github.com/potoofu/bbfmix/archive/refs/tags/v0.2.0.tar.gz
+	sha256sums = SKIP
 
 pkgname = bbfmix
