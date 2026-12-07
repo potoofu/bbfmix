@@ -29,6 +29,9 @@ internal sealed partial class MixerView : View
         EditDevice,
         DescribeDevice,
         ViewFile,
+
+        /// <summary>Typing a value for a DSP setting.</summary>
+        SettingValue,
     }
 
     private enum Screen
@@ -176,6 +179,9 @@ internal sealed partial class MixerView : View
                 break;
             case Mode.DescribeDevice:
                 DrawBox(width, height, "Name", ["Name shown in apps:", "", "> " + _input + "▏", "", "Enter set   Esc cancel"]);
+                break;
+            case Mode.SettingValue:
+                DrawSettingValue(width, height);
                 break;
         }
 
@@ -720,6 +726,7 @@ internal sealed partial class MixerView : View
                 Mode.EditDevice => EditDeviceKey(key),
                 Mode.DescribeDevice => DescribeKey(key),
                 Mode.ViewFile => FileViewKey(key),
+                Mode.SettingValue => SettingValueKey(key),
                 Mode.Presets => PresetKey(key),
                 Mode.AddSource => AddKey(key),
                 Mode.SaveName => SaveNameKey(key),

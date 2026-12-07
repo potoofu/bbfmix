@@ -867,6 +867,9 @@ public sealed class MixerSession : IDisposable
     /// <summary>Shows a message in the mixer's status line, as the session's own messages are.</summary>
     public void Notice(string message) => Say(message);
 
+    /// <summary>Shows a problem the view found (such as a value that can't be read), as an error.</summary>
+    public void Warn(string message) => Fail(message);
+
     /// <summary>Sets one of the mode's own settings (PC mode's EQ, width, DIM …) and says what it now is.</summary>
     public void SetSetting(DeviceSetting setting, long raw)
     {

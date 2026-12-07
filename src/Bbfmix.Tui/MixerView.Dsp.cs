@@ -93,7 +93,7 @@ internal sealed partial class MixerView
         SetAttribute(Fg(Color.DarkGray));
         AddStr(1, y + 2, Fit("Grey: the driver's default.  * what the value means is the driver's, not checked on the unit yet.", width - 2));
         SetAttribute(Fg(Color.Gray));
-        AddStr(1, y + 3, Fit("↑↓ select  ← → change  PgUp PgDn big steps  Enter toggle  0 default  M R S D screens  ? help  q quit", width - 2));
+        AddStr(1, y + 3, Fit("↑↓ select  ← → change  PgUp PgDn big steps  Enter toggle / type a value  0 default  M R S D screens  ? help  q quit", width - 2));
     }
 
     private bool DspKey(Key key)
@@ -128,12 +128,14 @@ internal sealed partial class MixerView
         {
             _session.SetSetting(setting, setting.Stepped(raw, -1, big: true));
         }
+        else if (key == Key.Enter && setting.Kind == SettingKind.Number)
+        {
+            _input = "";
+            _mode = Mode.SettingValue;
+        }
         else if (key == Key.Enter || ch == ' ')
         {
-            if (setting.Kind != SettingKind.Number)
-            {
-                _session.SetSetting(setting, setting.Stepped(raw, 1));
-            }
+            _session.SetSetting(setting, setting.Stepped(raw, 1));
         }
         else if (ch == '0')
         {
@@ -154,6 +156,58 @@ internal sealed partial class MixerView
         else
         {
             return false;
+        }
+
+        return true;
+    }
+
+    private DeviceSetting SelectedSetting => DspSettings[Math.Clamp(_dspIndex, 0, DspSettings.Count - 1)];
+
+    private void DrawSettingValue(int width, int height)
+    {
+        var setting = SelectedSetting;
+        DrawBox(width, height, $"{setting.Group}: {setting.Label}",
+        [
+            $"Now {setting.Format(_session.Model.GetSetting(setting))}. Type a value, {setting.Range}:",
+            setting.Unit == "Hz" ? "(for example 1200, 1.2k or 80hz)" : setting.Unit == "dB" ? "(for example -3, +2.5 or 0)" : "",
+            "> " + _input + "▏",
+            "",
+            "Enter set   Esc cancel",
+        ]);
+    }
+
+    private bool SettingValueKey(Key key)
+    {
+        var setting = SelectedSetting;
+        if (key == Key.Esc)
+        {
+            _mode = Mode.Mixer;
+        }
+        else if (key == Key.Enter)
+        {
+            if (_input.Length == 0)
+            {
+                return true;
+            }
+
+            _mode = Mode.Mixer;
+            if (setting.TryParse(_input, out var raw))
+            {
+                _session.SetSetting(setting, raw);
+            }
+            else
+            {
+                _session.Warn($"\"{_input}\" is not a value for {setting.Label}: it is {setting.Range}.");
+            }
+        }
+        else if (key == Key.Backspace)
+        {
+            _input = _input.Length > 0 ? _input[..^1] : "";
+        }
+        else if (Char(key) is var ch and (>= '0' and <= '9' or '.' or '+' or '-' or ' ' or '%' or (>= 'a' and <= 'z') or (>= 'A' and <= 'Z'))
+            && _input.Length < 16)
+        {
+            _input += ch;
         }
 
         return true;
