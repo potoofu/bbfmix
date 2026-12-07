@@ -1,4 +1,5 @@
-using Bbfmix.Core.Babyface;
+using Bbfmix.Core.Devices;
+using Bbfmix.Core.Devices.ClassCompliant;
 using Bbfmix.Core.Config;
 using Bbfmix.Core.PipeWire;
 using Bbfmix.Core.Text;
@@ -101,20 +102,39 @@ public sealed class PipeWireTests : IDisposable
     [Fact]
     public void Generated_config_routes_sinks_to_aux_channels_and_feeds_inputs()
     {
-        var text = PipeWireConfig.Generate(Load(UserProfile).PipeWire, Nodes);
+        var generated = PipeWireConfig.Generate(Load(UserProfile).PipeWire, Nodes);
+        var text = System.Text.RegularExpressions.Regex.Replace(generated, " +", " "); // without the alignment
 
-        Assert.StartsWith(PipeWireConfig.Header, text);
+        Assert.StartsWith(PipeWireConfig.Header, generated);
         Assert.Equal(5, Count(text, "libpipewire-module-loopback")); // sink, IN4 into it, source, AN1 and IN4 into it
-        Assert.Contains("node.name                       = \"default_stereo_sink\"", text);
-        Assert.Contains("audio.position    = [ AUX1 AUX3 ]", text); // PCM AN2, PCM PH4
-        Assert.Contains($"target.object     = \"{Nodes.Playback}\"", text);
-        Assert.Contains("priority.session                = 3000", text);
-        Assert.Contains("audio.position    = [ AUX3 ]", text); // IN4
-        Assert.Contains("audio.position    = [ AUX0 ]", text); // AN1
-        Assert.Contains("target.object  = \"virtual_mic_sink\"", text);
-        Assert.Contains("media.class                     = \"Audio/Source\"", text);
-        Assert.DoesNotContain("dont-fallback", text);
+        Assert.Contains("node.name = \"default_stereo_sink\"", text);
+        Assert.Contains("audio.position = [ AUX1 AUX3 ]", text); // PCM AN2, PCM PH4
+        Assert.Contains($"target.object = \"{Nodes.Playback}\"", text);
+        Assert.Contains("priority.session = 3000", text);
+        Assert.Contains("audio.position = [ AUX3 ]", text); // IN4
+        Assert.Contains("audio.position = [ AUX0 ]", text); // AN1
+        Assert.Contains("target.object = \"virtual_mic_sink\"", text);
+        Assert.Contains("media.class = \"Audio/Source\"", text);
         Assert.DoesNotContain("12345678", text);
+
+        // The four streams to and from the Babyface (sink out, three feeds) wait for its nodes
+        // instead of falling back to the default devices; the ones between bbfmix's own nodes don't.
+        Assert.Equal(4, Count(text, "node.dont-fallback = true"));
+        Assert.Equal(4, Count(text, "node.linger = true"));
+        Assert.Matches(@"target\.object = ""alsa_input[^""]+""\s+node\.dont-fallback = true\s+node\.linger = true", text);
+    }
+
+    [Fact]
+    public void The_file_tells_which_nodes_it_targets()
+    {
+        var pc = new BabyfaceNodes(
+            "alsa_output.usb-RME_Babyface_Pro__0000-05.pro-output-0",
+            "alsa_input.usb-RME_Babyface_Pro__0000-05.pro-input-0");
+        var text = PipeWireConfig.Generate(Load(UserProfile).PipeWire, pc);
+
+        Assert.Equal(pc, PipeWireConfig.TargetsOf(text));
+        Assert.Equal(pc, PipeWireConfig.TargetsOf(text.ReplaceLineEndings("\r\n")));
+        Assert.Null(PipeWireConfig.TargetsOf("context.modules = []"));
     }
 
     private static int Count(string text, string what) => text.Split(what).Length - 1;

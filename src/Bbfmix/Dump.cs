@@ -1,4 +1,4 @@
-using Bbfmix.Core.Babyface;
+using Bbfmix.Core.Devices;
 using Bbfmix.Core.Presets;
 
 namespace Bbfmix;
@@ -6,15 +6,15 @@ namespace Bbfmix;
 /// <summary>Text output for <c>bbfmix dump</c>.</summary>
 internal static class Dump
 {
-    public static void Raw(BabyfaceModel model)
+    public static void Raw(IMixerDevice model)
     {
         foreach (var control in model.Backend.Controls)
         {
-            Console.WriteLine($"{control.Name} = {model.Backend.Read(control.Name)}");
+            Console.WriteLine($"{control.Id} = {model.Backend.Read(control.Id)}");
         }
     }
 
-    public static void Summary(BabyfaceModel model, PanLaw law, bool all, SyncStatus sync)
+    public static void Summary(IMixerDevice model, PanLaw law, bool all, SyncStatus sync)
     {
         var backend = model.Backend;
         Console.WriteLine($"{backend.CardName} [{backend.CardId}]");
@@ -28,21 +28,28 @@ internal static class Dump
         Console.WriteLine();
 
         Console.WriteLine("Inputs");
-        foreach (var input in Channels.AllInputs.Where(i => ControlNames.Gain(i) is not null))
+        foreach (var input in Channels.AllInputs.Where(Channels.HasGain))
         {
             var line = $"  {Channels.Name(input),-4} {Channels.Label(input),-8} gain {FormatGain(model.GetGainDb(input), Channels.IsMic(input)),-9}";
             line += Channels.IsMic(input)
                 ? $"48V {OnOff(model.GetPhantom(input)),-4} PAD {OnOff(model.GetPad(input))}"
-                : ControlNames.SensitivityItems[(int)model.GetSensitivity(input)];
+                : SettingNames.Label(model.GetSensitivity(input));
             Console.WriteLine(line);
         }
 
         Console.WriteLine();
         Console.WriteLine("Device");
-        Console.WriteLine($"  Clock {ControlNames.ClockSourceItems[(int)model.GetClockSource()]}   " +
-            $"S/PDIF optical {OnOff(model.GetSwitch(ControlNames.SpdifOptical))}, " +
-            $"pro {OnOff(model.GetSwitch(ControlNames.SpdifPro))}, " +
-            $"emphasis {OnOff(model.GetSwitch(ControlNames.SpdifEmphasis))}");
+        var spdif = Enum.GetValues<DeviceSwitch>().Where(model.Has) // all S/PDIF settings: "S/PDIF optical off, pro off"
+            .Select(s => $"{SettingNames.Label(s)["S/PDIF ".Length..]} {OnOff(model.GetSwitch(s))}")
+            .ToList();
+        Console.WriteLine($"  Clock {SettingNames.Label(model.GetClockSource())}" + (spdif.Count > 0 ? $"   S/PDIF {string.Join(", ", spdif)}" : ""));
+
+        if (model.Settings.Count > 0)
+        {
+            Console.WriteLine();
+            Console.WriteLine($"Settings of {SettingNames.Label(model.Mode)} (not at the driver's default; \"bbfmix settings\" lists all)");
+            Settings(model, all: false);
+        }
 
         Console.WriteLine();
         Console.WriteLine("Output levels");
@@ -52,16 +59,20 @@ internal static class Dump
             Console.WriteLine($"  {Channels.Label(pair),-14} {OutputLevel(model, left),9} / {OutputLevel(model, right)}");
         }
 
-        Console.WriteLine("  (unknown = not set since the Babyface was plugged in; the device keeps its own level)");
+        if (Channels.AllOutputs.Any(model.IsOutputLevelUnknown))
+        {
+            Console.WriteLine("  (unknown = not set since the Babyface was plugged in; the device keeps its own level)");
+        }
 
         Console.WriteLine();
         var lawName = law == PanLaw.ConstantPower ? "constant power" : "balance";
         Console.WriteLine(all
             ? $"Mixes (pan law: {lawName})"
             : $"Mixes (pan law: {lawName}; routes below {Levels.SilentBelowDb} dB hidden, --all shows them)");
+        var width = Math.Max(10, model.Sources.Max(s => s.Label.Length) + 1);
         foreach (var pair in Channels.AllPairs)
         {
-            var rows = Channels.AllSources
+            var rows = model.Sources
                 .Select(source => (source, mix: model.GetMix(source, pair, law)))
                 .Where(r => all || r.mix.LevelDb > Levels.SilentBelowDb)
                 .ToList();
@@ -75,12 +86,38 @@ internal static class Dump
             foreach (var (source, mix) in rows)
             {
                 var pan = double.IsNegativeInfinity(mix.LevelDb) ? "" : Levels.FormatPan(mix.Pan);
-                Console.WriteLine($"    {source.Label,-10} {source.Key,-10} {Levels.FormatDb(mix.LevelDb),9}  {pan}");
+                Console.WriteLine($"    {source.Label.PadRight(width)} {source.Key,-10} {Levels.FormatDb(mix.LevelDb),9}  {pan}");
             }
         }
     }
 
-    private static string OutputLevel(BabyfaceModel model, Output output) =>
+    /// <summary>The mode's own settings by group: all of them, or those away from the driver's default.</summary>
+    public static void Settings(IMixerDevice model, bool all)
+    {
+        var rows = model.Settings
+            .Select(setting => (setting, raw: model.GetSetting(setting)))
+            .Where(x => all || x.raw != x.setting.Default)
+            .ToList();
+        if (rows.Count == 0)
+        {
+            Console.WriteLine("  (all at the driver's defaults)");
+            return;
+        }
+
+        var keyWidth = rows.Max(r => r.setting.Key.Length) + 1;
+        var labelWidth = rows.Max(r => r.setting.Label.Length) + 2;
+        foreach (var group in rows.GroupBy(r => r.setting.Group))
+        {
+            Console.WriteLine($"  {group.Key}");
+            foreach (var (setting, raw) in group)
+            {
+                var line = $"    {setting.Key.PadRight(keyWidth)} {(setting.Label + (setting.Unverified ? " *" : "")).PadRight(labelWidth)} {setting.Format(raw),-12}";
+                Console.WriteLine(all ? $"{line} {setting.Range}" : line.TrimEnd());
+            }
+        }
+    }
+
+    private static string OutputLevel(IMixerDevice model, Output output) =>
         model.IsOutputLevelUnknown(output) ? "unknown" : Levels.FormatDb(model.GetOutputLevelDb(output));
 
     private static string FormatGain(double db, bool mic) => mic ? $"+{db:0} dB" : $"+{db:0.0} dB";

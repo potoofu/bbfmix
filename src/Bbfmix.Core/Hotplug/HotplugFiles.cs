@@ -30,15 +30,19 @@ public static class HotplugFiles
     private static string Service(string command, string origin) => $"""
         # {origin} Applies the active bbfmix preset to the
         # RME Babyface Pro when it is plugged in, and at login if it is already connected.
+        # In PC mode it is the preset saved for PC mode, and when the unit came back in
+        # the other USB mode, the PipeWire file is moved to its nodes.
         [Unit]
         Description=Apply the active bbfmix preset to the RME Babyface Pro
-        After=sound.target
+        After=sound.target wireplumber.service
 
         [Service]
         Type=oneshot
         # Give alsa-restore (which also runs on plug-in) a moment to finish first.
         ExecStartPre=/usr/bin/sleep 2
-        ExecStart={command} preset apply --active --resync --if-present
+        # "-": the PipeWire step runs even when the preset can't be applied.
+        ExecStart=-{command} preset apply --active --resync --if-present
+        ExecStart={command} pw follow --if-present
 
         [Install]
         WantedBy=default.target
@@ -52,6 +56,8 @@ public static class HotplugFiles
         # {{origin}} When an RME Babyface Pro (FS) appears, ask the
         # logged-in user's systemd to start {{ServiceName}}.
         ACTION=="add", SUBSYSTEM=="sound", KERNEL=="controlC*", ATTRS{idVendor}=="2a39", ATTRS{idProduct}=="3fb0", TAG+="systemd", ENV{SYSTEMD_USER_WANTS}+="{{ServiceName}}"
+        # The same unit in PC mode (RME's own USB mode, with the snd-usb-babyface-pro driver).
+        ACTION=="add", SUBSYSTEM=="sound", KERNEL=="controlC*", ATTRS{idVendor}=="2a39", ATTRS{idProduct}=="3fc0", TAG+="systemd", ENV{SYSTEMD_USER_WANTS}+="{{ServiceName}}"
 
         """;
 

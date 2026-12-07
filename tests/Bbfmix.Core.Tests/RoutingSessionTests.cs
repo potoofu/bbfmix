@@ -1,4 +1,5 @@
-using Bbfmix.Core.Babyface;
+using Bbfmix.Core.Devices;
+using Bbfmix.Core.Devices.ClassCompliant;
 using Bbfmix.Core.Config;
 using Bbfmix.Core.Mixer;
 using Bbfmix.Core.PipeWire;
@@ -11,12 +12,12 @@ public sealed class RoutingSessionTests : IDisposable
 {
     private readonly DirectoryInfo _dir = Directory.CreateTempSubdirectory("bbfmix-routing-");
     private readonly FakeMixerBackend _backend = new();
-    private readonly BabyfaceModel _model;
+    private readonly ClassCompliantDevice _model;
     private readonly FakeHost _host;
 
     public RoutingSessionTests()
     {
-        _model = new BabyfaceModel(_backend);
+        _model = new ClassCompliantDevice(_backend);
         _host = new FakeHost(Path.Combine(_dir.FullName, "pipewire.conf.d"));
         Directory.CreateDirectory(_host.ConfigDir);
     }
@@ -434,5 +435,83 @@ public sealed class RoutingSessionTests : IDisposable
         var config = BbfmixConfig.Load(ConfigFile);
         Assert.Single(config.PipeWire.Sinks);
         Assert.Equal(["adat3"], config.Hidden);
+    }
+
+    [Fact]
+    public void After_a_mode_switch_the_file_targets_the_other_nodes_until_written_again()
+    {
+        File.WriteAllText(ConfigFile, """
+            [[pipewire.sink]]
+            name = "desktop"
+            playback = ["pcm-an2", "pcm-ph4"]
+            """);
+        var session = NewSession();
+        session.Write();
+        Assert.Equal(GeneratedFileState.UpToDate, session.FileState);
+
+        // In PC mode the Babyface's nodes end in -05 instead of -00.
+        SwitchToPcMode();
+        session.Refresh();
+        Assert.Equal(GeneratedFileState.OtherNodes, session.FileState);
+        Assert.EndsWith("-00.pro-output-0", session.FileNodes!.Playback);
+
+        session.Write();
+        Assert.Equal(GeneratedFileState.UpToDate, session.FileState);
+        Assert.Contains("-05.pro-output-0", File.ReadAllText(session.FilePath));
+    }
+
+    private void SwitchToPcMode()
+    {
+        _host.Nodes.RemoveAll(n => n.StartsWith("alsa_", StringComparison.Ordinal));
+        _host.Nodes.AddRange([
+            "alsa_output.usb-RME_Babyface_Pro__0000-05.pro-output-0",
+            "alsa_input.usb-RME_Babyface_Pro__0000-05.pro-input-0",
+        ]);
+    }
+
+    [Fact]
+    public void Follow_moves_the_file_to_the_new_modes_nodes_and_restarts_pipewire()
+    {
+        File.WriteAllText(ConfigFile, """
+            [[pipewire.sink]]
+            name = "desktop"
+            playback = ["pcm-an2", "pcm-ph4"]
+            inputs = ["in4"]
+            """);
+        var session = NewSession();
+        session.Write();
+        var written = File.ReadAllText(session.FilePath);
+
+        // Nothing to do while the file targets the nodes in PipeWire.
+        Assert.Equal(FollowOutcome.UpToDate, PipeWireFollow.Run(_host, session.Profile).Outcome);
+        Assert.Equal(0, _host.Restarts);
+
+        // The profile was edited since: following the mode must not write that too.
+        File.WriteAllText(ConfigFile, "");
+        SwitchToPcMode();
+        var follow = PipeWireFollow.Run(_host, new PipeWireProfile());
+        Assert.Equal(FollowOutcome.Restarted, follow.Outcome);
+        Assert.Equal(1, _host.Restarts);
+        var after = File.ReadAllText(session.FilePath);
+        Assert.Equal(written.Replace("-00.pro-", "-05.pro-", StringComparison.Ordinal), after);
+        Assert.Equal("alsa_input.usb-RME_Babyface_Pro__0000-05.pro-input-0", PipeWireConfig.TargetsOf(after)!.Capture);
+
+        Assert.Equal(FollowOutcome.UpToDate, PipeWireFollow.Run(_host, new PipeWireProfile()).Outcome);
+    }
+
+    [Fact]
+    public void Follow_does_nothing_without_a_generated_file_or_a_babyface()
+    {
+        Assert.Equal(FollowOutcome.NoFile, PipeWireFollow.Run(_host, new PipeWireProfile()).Outcome);
+
+        File.WriteAllText(ConfigFile, """
+            [[pipewire.sink]]
+            name = "desktop"
+            playback = ["pcm-an2", "pcm-ph4"]
+            """);
+        NewSession().Write();
+        _host.Nodes.RemoveAll(n => n.StartsWith("alsa_", StringComparison.Ordinal));
+        Assert.Equal(FollowOutcome.NoBabyface, PipeWireFollow.Run(_host, new PipeWireProfile()).Outcome);
+        Assert.Equal(0, _host.Restarts);
     }
 }

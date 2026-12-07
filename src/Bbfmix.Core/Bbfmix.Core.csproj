@@ -10,6 +10,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- PC mode's controls as recorded on the device, for the fake in tests and fake runs. -->
+    <EmbeddedResource Include="Devices\Pro\pc-mode-controls.txt" LogicalName="pc-mode-controls.txt" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="Bbfmix.Core.Tests" />
   </ItemGroup>
 

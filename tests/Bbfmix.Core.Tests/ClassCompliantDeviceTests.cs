@@ -1,15 +1,16 @@
 using Bbfmix.Core.Alsa;
-using Bbfmix.Core.Babyface;
+using Bbfmix.Core.Devices;
+using Bbfmix.Core.Devices.ClassCompliant;
 using Bbfmix.Core.Mixer;
 
 namespace Bbfmix.Core.Tests;
 
-public class BabyfaceModelTests
+public class ClassCompliantDeviceTests
 {
     private readonly FakeMixerBackend _backend = new();
-    private readonly BabyfaceModel _model;
+    private readonly ClassCompliantDevice _model;
 
-    public BabyfaceModelTests() => _model = new BabyfaceModel(_backend);
+    public ClassCompliantDeviceTests() => _model = new ClassCompliantDevice(_backend);
 
     [Fact]
     public void Fake_backend_has_every_expected_control() => Assert.Empty(_model.MissingControls());

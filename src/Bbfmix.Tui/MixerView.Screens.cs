@@ -1,4 +1,5 @@
-using Bbfmix.Core.Babyface;
+using Bbfmix.Core;
+using Bbfmix.Core.Devices;
 using Bbfmix.Core.Hotplug;
 using Bbfmix.Core.PipeWire;
 using Bbfmix.Core.Text;
@@ -20,6 +21,7 @@ internal sealed partial class MixerView
     private int _routingScroll;
     private int _field;
     private HotplugStatus? _hotplugStatus;
+    private ModeStatus? _modeStatus;
     private string? _setupMessage;
     private bool _setupMessageIsError;
     private IReadOnlyList<string> _fileLines = [];
@@ -80,6 +82,7 @@ internal sealed partial class MixerView
     private void RefreshSetup()
     {
         _routing.Refresh();
+        _modeStatus = new ModeProbe().Probe();
         try
         {
             _hotplugStatus = _hotplug?.Status();
@@ -106,7 +109,10 @@ internal sealed partial class MixerView
     private int DrawScreenTabs(int x)
     {
         _screenTabHits.Clear();
-        foreach (var (screen, label) in new[] { (Screen.Mixer, "Mixer"), (Screen.Routing, "Routing"), (Screen.Setup, "Setup") })
+        (Screen, string)[] screens = HasDsp
+            ? [(Screen.Mixer, "Mixer"), (Screen.Routing, "Routing"), (Screen.Setup, "Setup"), (Screen.Dsp, "DSP")]
+            : [(Screen.Mixer, "Mixer"), (Screen.Routing, "Routing"), (Screen.Setup, "Setup")];
+        foreach (var (screen, label) in screens)
         {
             var current = screen == _screen;
             SetAttribute(current ? Inverse : Normal);
@@ -130,6 +136,10 @@ internal sealed partial class MixerView
             case Screen.Setup:
                 ShowSetup();
                 break;
+            case Screen.Dsp:
+                _session.ClearMessage();
+                _screen = Screen.Dsp;
+                break;
             default:
                 _screen = Screen.Mixer;
                 break;
@@ -140,11 +150,14 @@ internal sealed partial class MixerView
     {
         var status = DrawInputStatus(width);
         SetAttribute(Fg(Color.Gray));
-        AddStr(1, 1, Fit(_screen == Screen.Routing
-            ? "Virtual PipeWire devices: what apps see, and which Babyface channels they use."
-            : "What runs outside bbfmix: the hotplug service, the udev rule and PipeWire.", width - 2 - status));
+        AddStr(1, 1, Fit(_screen switch
+        {
+            Screen.Routing => "Virtual PipeWire devices: what apps see, and which Babyface channels they use.",
+            Screen.Dsp => $"Settings of {SettingNames.Label(_session.Model.Mode)}: EQ and low cut of the analog inputs, width, DIM, loopback.",
+            _ => "What runs outside bbfmix: the hotplug service, the udev rule and PipeWire.",
+        }, width - 2 - status));
         SetAttribute(Fg(Color.DarkGray));
-        AddStr(0, 2, Line($"─ {(_screen == Screen.Routing ? "Routing" : "Setup")} ", width));
+        AddStr(0, 2, Line($"─ {_screen switch { Screen.Routing => "Routing", Screen.Dsp => "DSP", _ => "Setup" }} ", width));
     }
 
     // Routing screen
@@ -280,6 +293,7 @@ internal sealed partial class MixerView
             _ when _routing.Profile.IsEmpty && !File.Exists(_routing.FilePath) => ($"{unsaved}No virtual devices, so no {file}. n or N adds one.", Color.Gray),
             GeneratedFileState.Missing => ($"{unsaved}{file} is not written yet.", Color.BrightYellow),
             GeneratedFileState.Differs => ($"{unsaved}{file} differs from this: w writes it.", Color.BrightYellow),
+            GeneratedFileState.OtherNodes => ($"⚠ {file} is for the Babyface's other USB mode, so its devices are silent: w writes it for this one, then P.", Color.BrightRed),
             _ when _routing.IsChanged => (unsaved.TrimEnd(), Color.BrightYellow),
             _ => ($"{file} is up to date. ● running in PipeWire  ○ not loaded (P restarts PipeWire)", Color.Gray),
         };
@@ -396,7 +410,7 @@ internal sealed partial class MixerView
         var onDisk = File.Exists(_routing.FilePath) ? File.ReadAllText(_routing.FilePath) : null;
         _fileLines = _routing.Generated is not { } generated
             ? [_routing.Problems is [var problem, ..] ? problem : _routing.NodesProblem ?? "The file can't be generated now."]
-            : _routing.FileState == GeneratedFileState.Differs && onDisk is not null
+            : _routing.FileState is GeneratedFileState.Differs or GeneratedFileState.OtherNodes && onDisk is not null
                 ? ["Changes that w makes to the file (- now, + after):", "", .. LineDiff.Format(LineDiff.Compare(onDisk, generated))]
                 : _routing.Profile.IsEmpty && onDisk is null
                     ? ["No virtual devices, so no file."]
@@ -578,6 +592,15 @@ internal sealed partial class MixerView
         var lines = new List<(string Text, Color Color)>();
         void Add(string text, Color? color = null) => lines.Add((text, color ?? Color.White));
 
+        Add("MODE  the Babyface's USB mode and the driver for it", Color.BrightCyan);
+        Add($"  Mixer            ● {SettingNames.Label(_session.Model.Mode)}{(_hotplug is null ? " (simulated)" : "")}", Color.BrightGreen);
+        foreach (var line in _modeStatus?.Lines() ?? [])
+        {
+            Add("  " + line.Text, Level(line.Level));
+        }
+
+        Add("  w shows how to install the PC-mode driver and switch modes.", Color.Gray);
+        Add("");
         Add("HOTPLUG  applies the active preset when the Babyface is plugged in and at login", Color.BrightCyan);
         Add($"  Active preset: {_session.ActivePreset ?? "none (p in the mixer picks one)"}", _session.ActivePreset is null ? Color.BrightYellow : Color.White);
         if (_hotplug is null)
@@ -634,12 +657,7 @@ internal sealed partial class MixerView
         Add("PIPEWIRE", Color.BrightCyan);
         foreach (var line in PipeWireStatus.Lines(_routing.Setup))
         {
-            Add("  " + line.Text, line.Level switch
-            {
-                StatusLevel.Ok => Color.BrightGreen,
-                StatusLevel.Problem => Color.BrightRed,
-                _ => Color.Gray,
-            });
+            Add("  " + line.Text, Level(line.Level));
         }
 
         if (_routing.Nodes is { } nodes)
@@ -658,6 +676,7 @@ internal sealed partial class MixerView
             GeneratedFileState.Missing => "not written yet",
             GeneratedFileState.UpToDate => "up to date",
             GeneratedFileState.Differs => "differs from the profile (write it on the Routing screen)",
+            GeneratedFileState.OtherNodes => $"targets {_routing.FileNodes?.Playback}, not this mode's nodes (write it on the Routing screen)",
             GeneratedFileState.Foreign => "not written by bbfmix",
             _ => "unknown",
         }}");
@@ -665,6 +684,13 @@ internal sealed partial class MixerView
         {
             Add($"  ⚠ {file} also creates {node}", Color.BrightRed);
         }
+
+        static Color Level(StatusLevel level) => level switch
+        {
+            StatusLevel.Ok => Color.BrightGreen,
+            StatusLevel.Problem => Color.BrightRed,
+            _ => Color.Gray,
+        };
 
         var top = TopLines;
         var room = height - top - BottomLines;
@@ -696,7 +722,7 @@ internal sealed partial class MixerView
         }
 
         SetAttribute(Fg(Color.Gray));
-        AddStr(1, y + 3, Fit("i install / update hotplug  U how to undo  g check again  ↑↓ scroll  M R S screens  ? help  q quit", width - 2));
+        AddStr(1, y + 3, Fit("i install / update hotplug  U how to undo  w modes  g check again  ↑↓ scroll  M R S screens  ? help  q quit", width - 2));
     }
 
     private bool SetupKey(Key key)
@@ -736,6 +762,13 @@ internal sealed partial class MixerView
                 "the others need no root.",
             ];
             _fileTitle = "Undo hotplug";
+            _fileScroll = 0;
+            _mode = Mode.ViewFile;
+        }
+        else if (ch == 'w')
+        {
+            _fileLines = (_modeStatus ?? new ModeProbe().Probe()).Instructions();
+            _fileTitle = "USB modes";
             _fileScroll = 0;
             _mode = Mode.ViewFile;
         }

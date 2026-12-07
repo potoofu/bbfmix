@@ -1,8 +1,9 @@
 using System.Text.Json;
-using Bbfmix.Core.Babyface;
+using Bbfmix.Core.Devices;
+using Bbfmix.Core.Mixer;
 using Bbfmix.Core.Logging;
 
-namespace Bbfmix.Core.Mixer;
+namespace Bbfmix.Core.Devices.ClassCompliant;
 
 /// <summary>
 /// In-memory <see cref="IMixerBackend"/> with exactly the Babyface Pro's controls.
@@ -72,10 +73,24 @@ public sealed class FakeMixerBackend : IMixerBackend
         }
     }
 
-    public bool HasControl(string name) => _controls.ContainsKey(name);
+    // The class-compliant controls all have index 0 and one value.
+    public bool HasControl(ControlId id) => id.Index == 0 && _controls.ContainsKey(id.Name);
 
-    public long Read(string name)
+    public IReadOnlyList<long> ReadValues(ControlId id) => [Read(id)];
+
+    public void WriteValues(ControlId id, IReadOnlyList<long> values)
     {
+        if (values.Count != 1)
+        {
+            throw new MixerException($"\"{id}\" has 1 value, not {values.Count}");
+        }
+
+        Write(id, values[0]);
+    }
+
+    public long Read(ControlId id)
+    {
+        var name = Known(id);
         ThrowIfGone();
         lock (_lock)
         {
@@ -83,13 +98,11 @@ public sealed class FakeMixerBackend : IMixerBackend
         }
     }
 
-    public void Write(string name, long value)
+    public void Write(ControlId id, long value)
     {
+        var name = Known(id);
         ThrowIfGone();
-        if (!_controls.TryGetValue(name, out var info))
-        {
-            throw new MixerException($"Unknown control \"{name}\"");
-        }
+        var info = _controls[name];
 
         if (value < info.Min || value > info.Max)
         {
@@ -118,6 +131,9 @@ public sealed class FakeMixerBackend : IMixerBackend
     }
 
     public void StartMonitoring() => _monitoring = true;
+
+    private string Known(ControlId id) =>
+        HasControl(id) ? id.Name : throw new MixerException($"Unknown control \"{id}\"");
 
     // The kernel stores volume values next to the device address, and the value's bit 0 shares
     // a bit with the address's bit 9. Main-Out addresses have it set from the start; other volume

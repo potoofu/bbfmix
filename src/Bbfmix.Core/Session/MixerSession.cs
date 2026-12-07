@@ -1,4 +1,4 @@
-using Bbfmix.Core.Babyface;
+using Bbfmix.Core.Devices;
 using Bbfmix.Core.Config;
 using Bbfmix.Core.Mixer;
 using Bbfmix.Core.Presets;
@@ -68,20 +68,20 @@ public sealed class MixerSession : IDisposable
     private SyncStatus _status;
     private Preset? _activePresetValue;
 
-    public MixerSession(BabyfaceModel model, SessionOptions options)
+    public MixerSession(IMixerDevice model, SessionOptions options)
     {
         Model = model;
         _options = options;
         _config = options.Config;
         _status = LoadStatus(out var marker);
-        ActivePreset = marker is not null && _status.State == SyncState.Known ? marker.Preset : _config.ActivePreset;
+        ActivePreset = marker is not null && _status.State == SyncState.Known ? marker.Preset : _config.ActivePresetFor(Model.Mode);
         LoadActivePreset();
         _pair = VisiblePairs.FirstOrDefault(OutputPair.Main);
         _current = Rows[0];
         Model.Backend.ControlChanged += OnControlChanged;
     }
 
-    public BabyfaceModel Model { get; }
+    public IMixerDevice Model { get; }
 
     public PanLaw PanLaw => _options.PanLaw;
 
@@ -165,7 +165,7 @@ public sealed class MixerSession : IDisposable
     /// </summary>
     public IReadOnlyList<MixerRow> Rows =>
     [
-        .. Channels.AllSources
+        .. Model.Sources
             .Where(s => s == _current.Source || IsInMix(s) || (ShowAll && (ShowHidden || !IsHidden(s))))
             .Select(s => new MixerRow(s)),
         MixerRow.OutputLevel,
@@ -173,7 +173,7 @@ public sealed class MixerSession : IDisposable
 
     /// <summary>Sources not in the current mix, for adding one.</summary>
     public IReadOnlyList<Source> OffSources =>
-        [.. Channels.AllSources.Where(s => !IsInMix(s) && (ShowHidden || !IsHidden(s)))];
+        [.. Model.Sources.Where(s => !IsInMix(s) && (ShowHidden || !IsHidden(s)))];
 
     public int Selected
     {
@@ -304,18 +304,9 @@ public sealed class MixerSession : IDisposable
 
     private Mix MixOf(Source source, OutputPair pair)
     {
-        var (left, right) = Channels.Outputs(pair);
-        long rawLeft = Model.GetRouteRaw(source, left), rawRight = Model.GetRouteRaw(source, right);
-        if (_written.TryGetValue((pair, source), out var written))
-        {
-            var (l, r) = Levels.Split(written, PanLaw);
-            if (Levels.Even(l) == rawLeft && Levels.Even(r) == rawRight)
-            {
-                return written;
-            }
-        }
-
-        return Levels.Combine(rawLeft, rawRight, PanLaw);
+        return _written.TryGetValue((pair, source), out var written) && Model.Holds(source, pair, written, PanLaw)
+            ? written
+            : Model.GetMix(source, pair, PanLaw);
     }
 
     /// <summary>Writes a mix and remembers it exactly (see <see cref="MixOf(Source)"/>).</summary>
@@ -528,7 +519,7 @@ public sealed class MixerSession : IDisposable
         }
 
         var others = new Dictionary<Source, Mix>();
-        foreach (var other in Channels.AllSources.Where(s => s != source))
+        foreach (var other in Model.Sources.Where(s => s != source))
         {
             var mix = MixOf(other);
             if (!double.IsNegativeInfinity(mix.LevelDb)
@@ -579,7 +570,7 @@ public sealed class MixerSession : IDisposable
 
     /// <summary>The selected input when it has settings (AN1, AN2, IN3, IN4).</summary>
     public Input? SelectedInput =>
-        CurrentRow.Source is { Kind: SourceKind.Input } source && ControlNames.Gain(source.AsInput) is not null
+        CurrentRow.Source is { Kind: SourceKind.Input } source && Channels.HasGain(source.AsInput)
             ? source.AsInput
             : null;
 
@@ -670,7 +661,7 @@ public sealed class MixerSession : IDisposable
         }
     }
 
-    /// <summary>Routes the kernel would send to the wrong address (see <see cref="BabyfaceModel.IsBroken"/>).</summary>
+    /// <summary>Routes the kernel would send to the wrong address (see <see cref="IMixerDevice.IsRouteBroken"/>).</summary>
     public int BrokenRouteCount
     {
         get
@@ -695,6 +686,15 @@ public sealed class MixerSession : IDisposable
             return;
         }
 
+        var fit = PresetModes.For(preset, Model);
+        if (!fit.IsExact)
+        {
+            Fail($"Preset \"{name}\" not applied. {fit.Summary(Model.Mode)} " +
+                $"\"bbfmix preset diff {name}\" lists them; save a preset in this mode instead.");
+            return;
+        }
+
+        preset = fit.Preset;
         if (preset.LoudestDb > 0 && !_options.AllowBoost)
         {
             Fail($"Preset \"{name}\" has levels up to {Levels.FormatDb(preset.LoudestDb)}. Start with --allow-boost to apply it.");
@@ -705,7 +705,7 @@ public sealed class MixerSession : IDisposable
         var resync = LoadStatus(out _).State == SyncState.Unknown;
         Log.Info($"Applying preset \"{name}\" from the mixer");
         ApplyResult? result = null;
-        if (!Try(() => result = PresetApplier.Apply(Model, preset, resync)))
+        if (!Try(() => result = Model.Apply(preset, resync)))
         {
             return;
         }
@@ -723,15 +723,16 @@ public sealed class MixerSession : IDisposable
 
         if (!_options.IsFake)
         {
-            if (!TryUpdateConfig(config => config with { ActivePreset = name }))
+            if (!TryUpdateConfig(config => config.WithActivePreset(Model.Mode, name)))
             {
                 return;
             }
         }
 
         _stale = true;
+        var translated = fit.FromOtherMode ? $" (saved in the other mode, translated{(fit.Changed.Count > 0 ? ": " + string.Join(" ", fit.Changed) : "")})" : "";
         Say(result!.Skipped.Count == 0
-            ? $"Applied preset \"{name}\": {result.Written} control{(result.Written == 1 ? "" : "s")} written."
+            ? $"Applied preset \"{name}\"{translated}: {result.Written} control{(result.Written == 1 ? "" : "s")} written."
             : $"Applied preset \"{name}\", but skipped {result.Skipped.Count} broken route{(result.Skipped.Count == 1 ? "" : "s")}: replug the Babyface and apply again.");
         MessageIsError = result.Skipped.Count > 0;
     }
@@ -771,9 +772,9 @@ public sealed class MixerSession : IDisposable
             Try(() => new SyncMarker(Model.Backend.CardId, Model.Backend.Instance, name, DateTimeOffset.Now).Save(_options.SyncFile));
         }
 
-        if (!_options.IsFake && _config.ActivePreset != name)
+        if (!_options.IsFake && _config.ActivePresetFor(Model.Mode) != name)
         {
-            TryUpdateConfig(config => config with { ActivePreset = name });
+            TryUpdateConfig(config => config.WithActivePreset(Model.Mode, name));
         }
 
         ActivePreset = name;
@@ -792,7 +793,7 @@ public sealed class MixerSession : IDisposable
 
         try
         {
-            _activePresetValue = _options.Presets.Load(ActivePreset);
+            _activePresetValue = PresetModes.For(_options.Presets.Load(ActivePreset), Model).Preset;
         }
         catch (Exception ex) when (ex is ConfigException or IOException)
         {
@@ -816,7 +817,7 @@ public sealed class MixerSession : IDisposable
 
         _stale = false;
         _status = LoadStatus(out _);
-        _dirty = _activePresetValue is not null && PresetApplier.Diff(Model, _activePresetValue).Any(c => c.IsAudible);
+        _dirty = _activePresetValue is not null && Model.Diff(_activePresetValue).Any(c => c.IsAudible);
         _brokenCount = Model.BrokenRoutes().Count;
     }
 
@@ -860,6 +861,22 @@ public sealed class MixerSession : IDisposable
         {
             Fail(ex.Message);
             return false;
+        }
+    }
+
+    /// <summary>Shows a message in the mixer's status line, as the session's own messages are.</summary>
+    public void Notice(string message) => Say(message);
+
+    /// <summary>Shows a problem the view found (such as a value that can't be read), as an error.</summary>
+    public void Warn(string message) => Fail(message);
+
+    /// <summary>Sets one of the mode's own settings (PC mode's EQ, width, DIM …) and says what it now is.</summary>
+    public void SetSetting(DeviceSetting setting, long raw)
+    {
+        if (Try(() => Model.SetSetting(setting, raw)))
+        {
+            Say($"{setting.Group}, {setting.Label}: {setting.Format(raw)}" +
+                (setting.Unverified ? " (what this value means is the driver's, not checked on the unit yet)" : ""));
         }
     }
 

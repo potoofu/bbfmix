@@ -12,7 +12,8 @@ marked **unverified**.
 - ALSA card name contains `Babyface Pro` (for example `Babyface Pro (12345678)`).
   Find the card by name, never by number: the number changes between boots.
 - Runs in class-compliant (CC) mode: standard USB audio for streaming, plus
-  RME vendor requests for the mixer. There is no other Linux driver.
+  RME vendor requests for the mixer. The other mode, PC mode, needs an
+  out-of-tree driver (see "The two USB modes" below).
 - Kernel support: `snd-usb-audio` mixer quirk, mainline since 5.10. Tested here
   on 7.3.
 
@@ -241,9 +242,15 @@ services), 2026-12-05.
   loopback with `target.object` is relinked by WirePlumber on its own;
   confirmed with a replug.
 - Loopbacks with `node.dont-fallback = true` were gone after two replugs, while
-  one without it survived. Likely cause, **unverified**: with dont-fallback, a
-  loopback whose target disappears destroys itself. A PipeWire restart brings
-  them back.
+  one without it survived. Cause, from WirePlumber 0.5's
+  `linking/find-defined-target.lua`: a stream with `dont-fallback` whose
+  target is missing is destroyed unless it also has `node.linger = true`;
+  with linger it waits. Checked 2026-12-07 with `pw-loopback` (WirePlumber
+  0.5.19, PipeWire 1.6.12) on nodes that target a missing node: without
+  linger they were gone at once, with linger they stayed unlinked, and one
+  linked as soon as a node of its target's name appeared. **Not yet tried
+  with a replug** of the Babyface. bbfmix's file uses both on the streams to
+  and from the Babyface, so they never fall back to the default devices.
 - A mono feed (`[ MONO ]`) into a stereo loopback is linked to both FL and FR,
   so the upmix works at the graph level.
 - WirePlumber's saved default (`~/.local/state/wireplumber/default-nodes`)
@@ -261,3 +268,196 @@ services), 2026-12-05.
 - `wireplumber.service` and `pipewire-pulse.service` have
   `BindsTo=pipewire.service`. The pulse server runs as its own process, so it
   doesn't show up in `pw-dump`; its socket is `$XDG_RUNTIME_DIR/pulse/native`.
+
+## The two USB modes
+
+From RME's manual (User's Guide Babyface Pro FS, chapters 30 to 34) unless
+marked otherwise.
+
+- **CC mode** (`2a39:3fb0`), class-compliant: "full 12 input and 12 output
+  channels at up to 192 kHz" (ch. 32.2). Confirmed here on 2026-12-06 in
+  `/proc/asound/card*/stream0`: 12 in and 12 out, S24_3LE, 44.1/48/88.2/96/
+  176.4/192 kHz, 125 µs packets; the 2-channel altsets are there too.
+  `snd-usb-audio` runs with `lowlatency=Y`.
+- **PC mode** (`2a39:3fc0`), the mode of RME's Windows and macOS driver.
+  The stock kernel can't drive it: the audio runs on interrupt endpoints.
+- **Switching** (ch. 34): hold SELECT and DIM while plugging in USB; the
+  meters show CC for about 2 s. The same again switches back (shows PC).
+  Without a USB data connection it can be switched any time by holding both
+  for 2 s. CC is shown on every power-on. **Unverified** here.
+- RME on CC mode with a computer (ch. 30): no TotalMix and no effects. The
+  iPad app TotalMix FX for iPad controls the unit "fully" in CC mode, so
+  more of the DSP may be reachable in CC mode than Linux exposes.
+  **Unverified**.
+- The DSP (product page and ch. 21): 3-band parametric EQ and low cut on
+  every input and output. Reverb and echo are computed on the host (RME:
+  not available standalone or on iPad), with the FX bus on channels 13/14.
+- Converter delay (ch. 28.2): AD 5 samples, DA 7 samples (0.10 + 0.15 ms
+  at 48 kHz), the same in both modes.
+
+PC mode on Linux: the driver `snd-usb-babyface-pro`
+(https://github.com/ismail-bahloul/babyface-pro-linux, GPL-2.0-only, 0.2.8
+on 2026-12-05). From its own documentation, **not tried here**:
+- 2 to 14 channels at 32 to 192 kHz, with 13/14 the FX bus.
+- The DSP as ALSA controls: masters, the 6x14 crosspoints, preamps, 48V,
+  PAD, EQ and low cut, width, M/S, phase, trim, loopback, varispeed, DIM,
+  mono, Main pair, meters, and the front panel as read-only controls.
+- Its mixer state survives re-probe and suspend (the firmware has no mixer
+  readback; the driver keeps a copy).
+- Round trip through PipeWire: 4 periods + 42 frames (170 frames at a
+  quantum of 32, 938 at 256), digital loopback, no converters. It publishes
+  no figure for CC mode, and none has been measured here.
+- Mainline status: v8 posted to linux-sound on 2026-11-04, a v9 being
+  prepared. Not in sound.git (for-next, for-linus), linux-next or mainline
+  as of 2026-12-06.
+- TuxMix's notes describe the same CC-mode kernel bug as above (odd values
+  move a route's address), found independently.
+
+### PC mode on this unit (2026-12-07)
+
+Seen on the device with the driver 0.2.8 (AUR `snd-usb-babyface-pro-dkms`,
+built by DKMS for linux-cachyos 7.3 and the LTS kernel, Secure Boot off).
+Only read: nothing was written to the unit in PC mode.
+
+- **Switching** works as RME describes: SELECT + DIM while plugging in USB,
+  both ways. The unit came up as `2a39:3fc0`, and back as `2a39:3fb0`.
+  Back in CC mode the hotplug service applied the active preset and the
+  PipeWire devices relinked, as after any replug. The CC card's number
+  changed (0 to 1): find it by id, not by number.
+- **The card:** id `BabyfacePro`, name "Babyface Pro", long name "RME
+  Babyface Pro (proprietary mode)". Unlike CC mode the name has no serial.
+  bbfmix's udev rule only matches `3fb0`, so nothing ran in PC mode.
+- **240 controls** (the driver's docs say 124: out of date). The full list,
+  with ranges, choice lists, dB scales and the values on load, is
+  `src/Bbfmix.Core/Devices/Pro/pc-mode-controls.txt`.
+- **Names are not unique: a control is its name and index.** The matrix and
+  the output masters are all "… Playback Volume", and per-source controls
+  keep the source's number as index (`AN2 Phase Switch` is index 1).
+  bbfmix's backend identifies controls by name and index (`ControlId`).
+- **Sources:** AN1 to AN4 (mono), then the pairs AS1/2, ADAT3/4, ADAT5/6,
+  ADAT7/8 and PB1 to PB6 (playback channels 1/2 … 11/12). Playback comes in
+  pairs, so a CC route of one playback channel (such as "PCM AN2 → PH3")
+  has no exact counterpart.
+- **Matrix:** 84 controls, `<source> Playback Volume` with index = output
+  pair × 14 + source, output pairs AN1/2, PH3/4, AS1/2, ADAT3/4, ADAT5/6,
+  ADAT7/8. 2 values (left, right), integer, TLV linear from mute to +6 dB
+  at the top: 11585 for the mono sources AN1 to AN4, 16384 for the pairs.
+  0 dB is 8192 on the stereo scale (the driver equates 0x16a0 mono with
+  0x2000 stereo).
+- **Output masters:** `<pair> Playback Volume` with index = the pair, 2
+  values, 0 to 193 in 0.5 dB steps from −90.5 dB (0 = mute, 181 = 0 dB,
+  193 = +6 dB), plus `<pair> Playback Switch`.
+- **Inputs:** `Mic 1 Capture Volume` index 0 to 3 (0 to 65 dB for the mics,
+  0 to 9 for index 2 and 3), `Phantom Power Mic 1` and `Pad Mic 1` index 0
+  and 1, `Instrument Ref Level` (2 values: +4dBu, −10dBV, Boost). Per
+  analog input: `Trim Volume` (−65 to +6 dB), `Phase Switch`, and the EQ:
+  `EQ Enable`, three bands of `Type` (Off, Bell, Low Shelf, High Shelf),
+  `Freq` (0 to 20000), `Gain` (−240 to 240, so 0.1 dB steps) and `Q` (5 to
+  1000), and `Low Cut Freq` / `Low Cut Slope` (6 to 24 dB/oct). The EQ is
+  on the four analog inputs only, not on the outputs.
+- **Per source:** `FX Send` (0 to 4096); per stereo source `Width` (−100 to
+  100); per playback pair `Stereo Split Switch`; per output pair `FX Return`
+  (0 to 16384) and `Loopback Switch`.
+- **Global:** `Sample Clock Source` (Internal, Optical In), `Optical Out
+  Format` (ADAT, S/PDIF), `Varispeed Pitch` (−50 to 50), `Dim Switch`,
+  `Dim Level` (0 to 65, 20), `Main Mono Switch`, `Main Out` (which pair,
+  PH3/4 by default), `Cue` (Off or a pair), `Host FX Switch`, `EQ for Record
+  Switch`, `Meter Post FX Switch`, `FX Send Volume`, `AN 1>2 Switch`,
+  `AN1/2 Link Switch`, `MS Processor Switch`.
+- **No meter controls**, although the driver's documentation lists meters.
+- **Units:** EQ gain −240 to 240 is tenths of a dB (±24 dB), Q 5 to 1000
+  hundredths (0.05 to 10, 100 = 1.0 on load), EQ and low-cut frequencies Hz;
+  measured, see below. **Unverified:** `Dim Level` 0 to 65 as dB of
+  attenuation (DIM audibly works); `Width` as percent (100 = full stereo).
+- **Front panel, read-only:** `Front Panel Button` (0 to 6), `Wheel`, `In`,
+  `Out`, `Mix`, `Dim`, `DIM Button Press Count`; `Front Panel Selection`
+  (3, read-write) tells the driver what the LEDs show.
+- **On load the driver set:** AN1/2 and PH3/4 masters at −20 dB (141), the
+  digital ones at 0 dB, every playback pair (PB1 to PB6) into every output
+  pair at 0 dB (8192, 8192; read back from the driver, not checked by ear),
+  48V on Mic 1 (as it was), Main Out PH3/4. So switching to PC mode changes what the user hears.
+- **PipeWire:** the card came up with the "stereo-fallback" profile;
+  "Pro Audio" gives 14 channels each way (AUX0 to AUX13). Channels 1 to 12
+  are in CC mode's order (in: AN1, AN2, IN3, IN4, AS1, AS2, ADAT3 to 8; out:
+  AN1, AN2, PH3, PH4, AS1, AS2, ADAT3 to 8), 13/14 the FX bus. Node names
+  are those of CC mode with `-05` instead of `-00`
+  (`alsa_output.usb-RME_Babyface_Pro__<serial>__<usb serial>-05.pro-output-0`).
+  Checked by ear (2026-12-07, beeps on one channel at a time, every
+  playback pair at 0 dB into the phones): playback AUX0 and AUX2 are left,
+  AUX1 and AUX3 right, so a playback pair's left goes to an output pair's
+  left. Capture AUX0 is AN1 (Mic 1): the EQ measurements below were
+  recorded from it.
+
+### First session with bbfmix in PC mode (2026-12-07)
+
+- bbfmix found the card, told the mode from its controls, and read all
+  101 controls it uses. `bbfmix mode` saw `3fc0` with the driver bound.
+- Writes on ADAT 7/8 (nothing connected) read back from the driver as
+  calculated: Line 4 at −12 dB pan L30 = 1240, 760 (mono scale, 0 dB =
+  0x16a0); −20 dB on one side of a playback pair = 819; master −6 dB =
+  169. Writing the same values back gave a state file identical to the
+  backup. Not heard, as nothing was connected there.
+- **A class-compliant preset must not be applied in PC mode as it is.**
+  A typical CC preset routes single playback channels (PCM AN2 left, PCM
+  PH4 right); PC mode only has playback pairs, so they drop out and the
+  preset would mute everything. Its clock "AutoSync" maps to "Optical In",
+  which is wrong without an optical signal.
+- **The PipeWire file targets the CC nodes (`-00`).** In PC mode those
+  don't exist, and loopbacks without `node.dont-fallback` linked to the
+  default devices instead: the IN3/IN4 loopbacks took the Virtual
+  Microphone as input, so Mic 1 was heard on the right side of the phones
+  through the desktop sink. Nothing in the hardware matrix routed it. Fixed in the generator: the streams wait for their node
+  (`node.dont-fallback` + `node.linger`), and bbfmix shows when the file
+  targets the other mode's nodes.
+- bbfmix's udev rule only matches `3fb0`, so nothing was applied in PC
+  mode. Switching back to CC mode, the hotplug service applied the preset
+  and PipeWire relinked to the `-00` nodes, as after any replug.
+- A running TUI waited forever after the switch, because it refused a card
+  in the other mode. It now starts again with a device for the new mode.
+
+### Hardware session with the PC-mode package (2026-12-07)
+
+- **Hotplug across a mode switch works.** After switching to PC mode with
+  the new udev rule (3fc0) and service installed, the service ran:
+  `preset apply --active` found no PC preset (`active_preset_pc` unset) and
+  did nothing; `pw follow` rewrote the generated file from the `-00` to the
+  `-05` nodes, restarted PipeWire and set the defaults. All Babyface streams
+  linked to the `-05` nodes.
+- **A desktop sink on PCM AN2 + PCM PH4 (one channel of two pairs) can't be
+  stereo in PC mode**: the driver's mix plays both on the right (AUX1 and
+  AUX3 are the right sides of their pairs). Sinks that should work in both
+  modes use one playback pair, such as PCM PH3/PH4.
+- **EQ, measured** (Mic 1's own noise recorded from capture AUX0 with the EQ
+  on, "EQ for Record" on, compared with the EQ off; median spectra, room
+  noise varies by about ±1 dB): a Bell at 1000 Hz, Q 1.00, set to +3, +6,
+  +12, +18, +24 and −12 dB measured +2.3, +6.0, +12.8, +18.3, +23.1 and
+  −11.9 dB at 1 kHz, about a third of that an octave away. The peak moved
+  with the frequency (150 Hz, 5000 Hz), and Q 5.00 gave a narrow peak. So
+  gain is tenths of a dB, frequency Hz, Q hundredths.
+- **Low cut**: 300 Hz at 6 dB/oct gave −10 dB at 100 Hz and −15 dB at 50 Hz,
+  a first-order high-pass at 300 Hz, so the value is Hz. It works only
+  while `EQ Enable` is on; 0 Hz is off. A band set to frequency 0 was not
+  tried.
+- **DIM**: audibly quieter by ear; the amount (20 on load) not measured.
+- **Replug in PC mode**: the unit first enumerates for about 0.3 s as
+  `3fb0` (class-compliant, no card), then about 5 s later as `3fc0`, and
+  the driver binds at once. The `3fb0` add started the service; the `3fc0` card arrived
+  while it was still running, so systemd merged that start and nothing
+  applied the preset. Here the unit then reset by itself (stream errors
+  −71, disconnect, re-enumeration about 10 s after the plug-in), which
+  started the service again and applied the PC-mode preset. Since then the
+  service's preset step waits up to 10 s for a Babyface card. Whether the
+  extra reset happens on every replug is unknown.
+- **Suspend (S3)**: on resume the USB bus was reset ("reset high-speed USB
+  device"), no new device, so no udev add and the service didn't run. The
+  driver kept the mix (it still matched the applied preset), and audio
+  came back in stereo.
+- **Second replug in PC mode** (with the card wait installed): the unit came
+  up straight as `3fc0`, with no class-compliant flash and no extra reset;
+  the service applied the PC-mode preset within 2 s. So the flash doesn't happen
+  on every replug, and the wait wasn't needed this time.
+- **Switch back to class-compliant mode**: the service applied the
+  class-compliant preset, `pw follow` moved the file back to the `-00`
+  nodes and restarted PipeWire, and a sink on PCM PH3/PH4 played in stereo
+  on the phones.
+

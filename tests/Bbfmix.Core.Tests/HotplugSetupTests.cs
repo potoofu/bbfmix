@@ -58,7 +58,7 @@ public sealed class HotplugSetupTests : IDisposable
 
         Assert.Equal(setup.UnitPath, done.UnitPath);
         Assert.Equal(setup.RulePath, done.RuleCopyPath);
-        Assert.Contains("ExecStart=/opt/bbfmix/bbfmix preset apply", File.ReadAllText(setup.UnitPath));
+        Assert.Contains("ExecStart=-/opt/bbfmix/bbfmix preset apply", File.ReadAllText(setup.UnitPath));
         Assert.Equal(["systemctl --user daemon-reload", "systemctl --user enable bbfmix-apply.service"], _commands);
         Assert.Equal(2, setup.RootSteps().Count);
         Assert.Contains(setup.UndoSteps(), s => s.StartsWith("sudo rm", StringComparison.Ordinal));

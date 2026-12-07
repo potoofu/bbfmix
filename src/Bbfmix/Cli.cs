@@ -1,6 +1,6 @@
 using System.CommandLine;
 using Bbfmix.Core.Alsa;
-using Bbfmix.Core.Babyface;
+using Bbfmix.Core.Devices;
 using Bbfmix.Core.Commands;
 using Bbfmix.Core.Config;
 using Bbfmix.Core.Hotplug;
@@ -25,6 +25,12 @@ internal static class Cli
     private static readonly Option<bool> _fakeOption = new("--fake")
     {
         Description = "Use a simulated Babyface instead of the real device. Its state is kept in ~/.local/state/bbfmix/fake-mixer.json.",
+        Recursive = true,
+    };
+
+    private static readonly Option<bool> _fakePcOption = new("--fake-pc")
+    {
+        Description = "Like --fake, with a simulated Babyface in PC mode (driver snd-usb-babyface-pro). Its state is kept in ~/.local/state/bbfmix/fake-mixer-pc.json.",
         Recursive = true,
     };
 
@@ -67,6 +73,7 @@ internal static class Cli
         var root = new RootCommand("Mixer and routing tool for the RME Babyface Pro (FS) on Linux.");
         root.Options.Add(_cardOption);
         root.Options.Add(_fakeOption);
+        root.Options.Add(_fakePcOption);
         root.Options.Add(_panLawOption);
         root.Options.Add(_verboseOption);
         var boost = new Option<bool>("--allow-boost") { Description = "Let the mixer set levels above 0 dB (up to +6 dB)." };
@@ -74,9 +81,11 @@ internal static class Cli
         root.SetAction(result => RunTui(result, result.GetValue(boost)));
 
         root.Subcommands.Add(BuildCards());
+        root.Subcommands.Add(BuildMode());
         root.Subcommands.Add(BuildDump());
         root.Subcommands.Add(BuildGet());
         root.Subcommands.Add(BuildSet());
+        root.Subcommands.Add(BuildSettings());
         root.Subcommands.Add(BuildMonitor());
         root.Subcommands.Add(PresetCommands.Build());
         root.Subcommands.Add(HotplugCommand.Build());
@@ -102,12 +111,13 @@ internal static class Cli
         var syncFile = SyncFileFor(opened);
 
         // The mixer keeps running when the Babyface is unplugged, and carries on with the same
-        // sessions when it comes back (see ReconnectingBackend).
+        // sessions when it comes back (see ReconnectingBackend). When it comes back in the other
+        // USB mode, the mixer starts again with a device for that mode.
         using var backend = new ReconnectingBackend(opened);
         IMixerBackend Reopen()
         {
             var fresh = OpenBackend(result);
-            if (new BabyfaceModel(fresh).MissingControls().Count > 0)
+            if (MixerDevices.For(fresh).MissingControls().Count > 0)
             {
                 fresh.Dispose();
                 throw new MixerException("The card that came back is not a Babyface Pro.");
@@ -118,7 +128,16 @@ internal static class Cli
 
         return Run(() =>
         {
-            var model = new BabyfaceModel(backend);
+            string? notice = null;
+            while (RunMixer(notice) == TuiExit.ModeChanged)
+            {
+                notice = $"The Babyface came back in {SettingNames.Label(MixerDevices.ModeOf(backend))}.";
+            }
+        });
+
+        TuiExit RunMixer(string? notice)
+        {
+            var model = MixerDevices.For(backend);
             using var session = new MixerSession(model, new SessionOptions
             {
                 PanLaw = PanLawOf(result),
@@ -133,8 +152,49 @@ internal static class Cli
                 ? new RoutingSession(model, PanLawOf(result), FakeConfigFile(), new FakePipeWireHost(Path.Combine(Paths.StateDir, "fake-pipewire.conf.d")))
                 : new RoutingSession(model, PanLawOf(result), Paths.ConfigFile, new SystemPipeWireHost());
             backend.StartMonitoring();
-            TuiApp.Run(session, routing, IsFake(result) ? null : new HotplugSetup(Paths), backend, Reopen);
-        });
+            if (notice is not null)
+            {
+                // The PipeWire file names the Babyface's nodes, which differ between the modes.
+                routing.Refresh();
+                session.Notice(routing.FileState == GeneratedFileState.OtherNodes
+                    ? notice + $" Its virtual PipeWire devices are silent until {PipeWireConfig.FileName} is written for it: Routing screen, w, then P."
+                    : notice);
+            }
+
+            return TuiApp.Run(session, routing, IsFake(result) ? null : new HotplugSetup(Paths), backend, Reopen);
+        }
+    }
+
+    private static Command BuildMode()
+    {
+        var command = new Command("mode", "Show the Babyface's USB mode (class-compliant or PC mode) and the PC-mode driver, and how to switch.");
+        command.SetAction(result => Run(() =>
+        {
+            if (IsFake(result))
+            {
+                using var fake = OpenBackend(result);
+                Console.WriteLine($"Simulated Babyface: {SettingNames.Label(MixerDevices.ModeOf(fake))}. The real one:");
+            }
+
+            var status = new ModeProbe().Probe();
+            foreach (var line in status.Lines())
+            {
+                Console.WriteLine(line.Text);
+            }
+
+            if (status.NoCardExplanation() is { } why)
+            {
+                Console.WriteLine();
+                Console.WriteLine(why);
+            }
+
+            Console.WriteLine();
+            foreach (var line in status.Instructions())
+            {
+                Console.WriteLine(line);
+            }
+        }));
+        return command;
     }
 
     private static Command BuildCards()
@@ -176,10 +236,10 @@ internal static class Cli
         command.SetAction(result => Run(result, model =>
         {
             var wanted = result.GetRequiredValue(name);
-            var control = model.Backend.Controls.FirstOrDefault(c => string.Equals(c.Name, wanted, StringComparison.OrdinalIgnoreCase))
+            var control = model.Backend.Controls.FirstOrDefault(c => string.Equals(c.Id.ToString(), wanted, StringComparison.OrdinalIgnoreCase))
                 ?? throw new MixerException($"No control named \"{wanted}\". \"bbfmix dump --raw\" lists them all.");
-            var value = model.Backend.Read(control.Name);
-            Console.WriteLine($"{control.Name} = {model.Describe(control.Name, value)}");
+            var value = model.Backend.Read(control.Id);
+            Console.WriteLine($"{control.Id} = {model.Describe(control.Id, value)}");
         }));
         return command;
     }
@@ -196,8 +256,8 @@ internal static class Cli
         var command = new Command("set", "Change a route, level or input setting.\n\n" + SetRequest.Usage) { words, pan, boost };
         command.SetAction(result => Run(result, model =>
         {
-            var request = SetRequest.Parse(result.GetRequiredValue(words), result.GetValue(pan), out var error)
-                ?? throw new UsageException(error!);
+            var request = (SetRequest.Parse(result.GetRequiredValue(words), result.GetValue(pan), out var error)
+                ?? throw new UsageException(error!)).For(model);
             var law = PanLawOf(result);
             if (request.IsBoost && !result.GetValue(boost))
             {
@@ -206,6 +266,27 @@ internal static class Cli
 
             request.Apply(model, law);
             Console.WriteLine(request.Describe(law));
+        }));
+        return command;
+    }
+
+    private static Command BuildSettings()
+    {
+        var command = new Command("settings",
+            "List the settings of the card's USB mode beyond routes and levels (PC mode: EQ, low cut, trim, width, DIM, mono, loopback …), " +
+            "with their keys for \"bbfmix set <key> <value>\", current values and ranges.");
+        command.SetAction(result => Run(result, model =>
+        {
+            if (model.Settings.Count == 0)
+            {
+                Console.WriteLine($"{SettingNames.Label(model.Mode)} has no settings beyond routes, levels and the input settings: " +
+                    "EQ, width, DIM and the like are only in PC mode (\"bbfmix mode\" explains the modes).");
+                return;
+            }
+
+            Dump.Settings(model, all: true);
+            Console.WriteLine();
+            Console.WriteLine("* = the meaning of the values is the driver's, not checked on the unit yet.");
         }));
         return command;
     }
@@ -221,13 +302,13 @@ internal static class Cli
                 return exitCode;
             }
 
-            var model = new BabyfaceModel(backend);
+            var model = MixerDevices.For(backend);
             backend.ControlChanged += (_, e) =>
             {
                 try
                 {
-                    var value = backend.Read(e.Name);
-                    Console.WriteLine($"{DateTime.Now:HH:mm:ss.fff}  {e.Name} = {model.Describe(e.Name, value)}");
+                    var value = backend.Read(e.Id);
+                    Console.WriteLine($"{DateTime.Now:HH:mm:ss.fff}  {e.Id} = {model.Describe(e.Id, value)}");
                 }
                 catch (MixerException ex)
                 {
@@ -274,26 +355,32 @@ internal static class Cli
         return option is null ? LoadConfig().PanLaw : BbfmixConfig.ParsePanLaw(option)!.Value;
     }
 
-    public static bool IsFake(ParseResult result) => result.GetValue(_fakeOption);
+    public static bool IsFake(ParseResult result) => result.GetValue(_fakeOption) || result.GetValue(_fakePcOption);
 
-    public static string SyncFileFor(IMixerBackend backend) => backend is FakeMixerBackend ? Paths.FakeSyncFile : Paths.SyncFile;
+    public static string SyncFileFor(IMixerBackend backend) => MixerDevices.IsFake(backend) ? Paths.FakeSyncFile : Paths.SyncFile;
 
     public static SyncStatus SyncStatusOf(IMixerBackend backend) =>
         SyncStatus.Of(SyncMarker.Load(SyncFileFor(backend)), backend.CardId, backend.Instance);
 
-    public static IMixerBackend OpenBackend(ParseResult result) => result.GetValue(_fakeOption)
-        ? new FakeMixerBackend(Paths.FakeMixerFile)
+    public static IMixerBackend OpenBackend(ParseResult result) =>
+        result.GetValue(_fakePcOption) ? MixerDevices.CreateFake(DeviceMode.Pro, Paths.FakePcMixerFile)
+        : result.GetValue(_fakeOption) ? MixerDevices.CreateFake(DeviceMode.ClassCompliant, Paths.FakeMixerFile)
         : AlsaMixerBackend.Open(result.GetValue(_cardOption));
 
     public static IMixerBackend? TryOpen(ParseResult result, out int exitCode, bool quietIfMissing = false)
     {
         exitCode = 0;
+        if (quietIfMissing && result.GetValue(_cardOption) is null && !IsFake(result))
+        {
+            WaitForCard(TimeSpan.FromSeconds(10));
+        }
+
         try
         {
             var backend = OpenBackend(result);
             try
             {
-                CheckControls(new BabyfaceModel(backend));
+                CheckControls(MixerDevices.For(backend));
             }
             catch
             {
@@ -305,8 +392,17 @@ internal static class Cli
         }
         catch (Exception ex) when (ex is MixerException or DllNotFoundException)
         {
-            if (quietIfMissing && result.GetValue(_cardOption) is null && !result.GetValue(_fakeOption)
-                && !AlsaMixerBackend.ListCards().Any(c => c.Name.Contains(AlsaMixerBackend.DefaultCardNamePattern, StringComparison.OrdinalIgnoreCase)))
+            // No Babyface card, but the unit may be on the bus in a mode no driver handles here.
+            var noCard = result.GetValue(_cardOption) is null && !IsFake(result) ? new ModeProbe().Probe().NoCardExplanation() : null;
+            if (noCard is not null)
+            {
+                Log.Warning(noCard);
+                Console.WriteLine(noCard);
+                exitCode = quietIfMissing ? 0 : 1;
+                return null;
+            }
+
+            if (quietIfMissing && result.GetValue(_cardOption) is null && !IsFake(result) && !HasBabyfaceCard())
             {
                 Console.WriteLine("No Babyface Pro connected; nothing to do.");
                 return null;
@@ -318,14 +414,50 @@ internal static class Cli
         }
     }
 
+    private static bool HasBabyfaceCard() => AlsaMixerBackend.ListCards()
+        .Any(c => c.Name.Contains(AlsaMixerBackend.DefaultCardNamePattern, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// For the hotplug service: a unit starting in PC mode first shows up for a moment in
+    /// class-compliant mode, which starts the service, and its PC-mode card arrives a few seconds
+    /// later while the service still runs (so that arrival starts nothing). Wait for it.
+    /// </summary>
+    private static void WaitForCard(TimeSpan timeout)
+    {
+        try
+        {
+            var deadline = DateTime.UtcNow + timeout;
+            if (HasBabyfaceCard())
+            {
+                return;
+            }
+
+            Log.Info($"No Babyface card yet; waiting up to {timeout.TotalSeconds:0} s for one");
+            while (DateTime.UtcNow < deadline)
+            {
+                Thread.Sleep(250);
+                if (HasBabyfaceCard())
+                {
+                    Log.Info("A Babyface card appeared");
+                    Thread.Sleep(500); // let the driver finish setting up its controls
+                    return;
+                }
+            }
+        }
+        catch (DllNotFoundException)
+        {
+            // No ALSA library: the open below reports it.
+        }
+    }
+
     /// <summary>
     /// Refuses cards that are not a Babyface Pro at all. Warns when only some controls are
     /// missing (older kernels, for example, may not have the Main-Out controls).
     /// </summary>
-    private static void CheckControls(BabyfaceModel model)
+    private static void CheckControls(IMixerDevice model)
     {
         var missing = model.MissingControls();
-        if (missing.Count == ControlNames.AllDefinitions.Count)
+        if (missing.Count == model.ExpectedControlCount)
         {
             throw new MixerException($"{model.Backend.CardName} [{model.Backend.CardId}] has none of the Babyface Pro mixer controls. Pick another card with --card (see \"bbfmix cards\").");
         }
@@ -336,7 +468,7 @@ internal static class Cli
         }
     }
 
-    public static int Run(ParseResult result, Action<BabyfaceModel> action)
+    public static int Run(ParseResult result, Action<IMixerDevice> action)
     {
         using var backend = TryOpen(result, out var exitCode);
         if (backend is null)
@@ -344,7 +476,7 @@ internal static class Cli
             return exitCode;
         }
 
-        return Run(() => action(new BabyfaceModel(backend)));
+        return Run(() => action(MixerDevices.For(backend)));
     }
 
     public static int Run(Action action)

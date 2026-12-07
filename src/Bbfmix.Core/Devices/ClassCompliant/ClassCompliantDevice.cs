@@ -1,33 +1,29 @@
 using Bbfmix.Core.Mixer;
+using Bbfmix.Core.Presets;
 
-namespace Bbfmix.Core.Babyface;
-
-public enum LineSensitivity
-{
-    Minus10dBV = 0,
-    Plus4dBu = 1,
-}
-
-public enum ClockSource
-{
-    AutoSync = 0,
-    Internal = 1,
-}
+namespace Bbfmix.Core.Devices.ClassCompliant;
 
 /// <summary>
-/// Typed access to the Babyface Pro mixer on top of an <see cref="IMixerBackend"/>.
+/// The Babyface Pro in class-compliant mode, through the kernel's snd-usb-audio controls.
 /// Values come from the kernel's cache; see docs/hardware.md for why they can differ
 /// from the device until they have been written once.
 /// </summary>
-public sealed class BabyfaceModel(IMixerBackend backend)
+public sealed class ClassCompliantDevice(IMixerBackend backend) : IMixerDevice
 {
+    public DeviceMode Mode => DeviceMode.ClassCompliant;
+
     public IMixerBackend Backend { get; } = backend;
+
+    public int ExpectedControlCount => ControlNames.AllDefinitions.Count;
+
+    public IReadOnlyList<Source> Sources => Channels.AllSources;
+
+    // Only mono sources: class-compliant mode routes every channel on its own.
+    public bool TryParseSource(string text, out Source source) => Channels.TryParseSource(text, out source) && !source.IsStereo;
 
     /// <summary>Controls the model expects but the card doesn't have (empty for a real Babyface Pro).</summary>
     public IReadOnlyList<string> MissingControls() =>
         [.. ControlNames.AllDefinitions.Select(d => d.Name).Where(n => !Backend.HasControl(n))];
-
-    // Routes
 
     // Routes. Reads clear bit 0 and writes are always even: see Levels.Even and docs/hardware.md.
 
@@ -75,6 +71,13 @@ public sealed class BabyfaceModel(IMixerBackend backend)
     {
         var (left, right) = Channels.Outputs(pair);
         return Levels.Combine(GetRouteRaw(source, left), GetRouteRaw(source, right), law);
+    }
+
+    public bool Holds(Source source, OutputPair pair, Mix mix, PanLaw law)
+    {
+        var (left, right) = Channels.Outputs(pair);
+        var (rawLeft, rawRight) = Levels.Split(mix, law);
+        return Levels.Even(rawLeft) == GetRouteRaw(source, left) && Levels.Even(rawRight) == GetRouteRaw(source, right);
     }
 
     public void SetMix(Source source, OutputPair pair, Mix mix, PanLaw law)
@@ -131,7 +134,11 @@ public sealed class BabyfaceModel(IMixerBackend backend)
         (LineSensitivity)Backend.Read(ControlNames.Sensitivity(input) ?? throw NoSetting(input, "sensitivity"));
 
     public void SetSensitivity(Input input, LineSensitivity value) =>
-        Backend.Write(ControlNames.Sensitivity(input) ?? throw NoSetting(input, "sensitivity"), (long)value);
+        Backend.Write(ControlNames.Sensitivity(input) ?? throw NoSetting(input, "sensitivity"), value switch
+        {
+            LineSensitivity.Boost => throw new MixerException("Boost exists only in PC mode"),
+            _ => (long)value,
+        });
 
     // Device settings
 
@@ -139,14 +146,33 @@ public sealed class BabyfaceModel(IMixerBackend backend)
 
     public void SetClockSource(ClockSource value) => Backend.Write(ControlNames.ClockSource, (long)value);
 
-    public bool GetSwitch(string controlName) => Backend.Read(controlName) != 0;
+    public bool Has(DeviceSwitch setting) => true;
 
-    public void SetSwitch(string controlName, bool on) => Backend.Write(controlName, on ? 1 : 0);
+    public bool GetSwitch(DeviceSwitch setting) => Backend.Read(ControlNames.Switch(setting)) != 0;
 
-    /// <summary>A control's value in words: "-12.0 dB (raw 8231)", "on", "+4dBu".</summary>
-    public string Describe(string controlName, long raw)
+    public void SetSwitch(DeviceSwitch setting, bool on) => Backend.Write(ControlNames.Switch(setting), on ? 1 : 0);
+
+    /// <summary>Class-compliant mode has no EQ, width, DIM and the like: snd-usb-audio doesn't expose them.</summary>
+    public IReadOnlyList<DeviceSetting> Settings => [];
+
+    public long GetSetting(DeviceSetting setting) => throw NoSetting(setting);
+
+    public void SetSetting(DeviceSetting setting, long raw) => throw NoSetting(setting);
+
+    private static MixerException NoSetting(DeviceSetting setting) =>
+        new($"{setting.Key} doesn't exist in class-compliant mode");
+
+    public string Describe(ControlId id, long raw, bool brief = false)
     {
-        var info = Backend.Controls.FirstOrDefault(c => c.Name == controlName);
+        var controlName = id.Name;
+        if (brief)
+        {
+            return ControlNames.KindOf(controlName) == ValueKind.Volume
+                ? Levels.FormatDb(Levels.RawToDb(raw))
+                : Describe(id, raw).Split(" (raw", 2)[0];
+        }
+
+        var info = Backend.Controls.FirstOrDefault(c => c.Id == id);
         return ControlNames.KindOf(controlName) switch
         {
             ValueKind.Volume when ControlNames.IsOutputLevel(controlName) && raw == 1 =>
@@ -161,6 +187,10 @@ public sealed class BabyfaceModel(IMixerBackend backend)
             _ => raw.ToString(System.Globalization.CultureInfo.InvariantCulture),
         };
     }
+
+    public IReadOnlyList<ControlChange> Diff(Preset preset) => ClassCompliantPresets.Diff(this, preset);
+
+    public ApplyResult Apply(Preset preset, bool resync) => ClassCompliantPresets.Apply(this, preset, resync);
 
     private static MixerException NoSetting(Input input, string setting) =>
         new($"Input {Channels.Name(input)} ({Channels.Label(input)}) has no {setting} setting");

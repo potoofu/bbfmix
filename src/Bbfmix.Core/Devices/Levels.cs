@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace Bbfmix.Core.Babyface;
+namespace Bbfmix.Core.Devices;
 
 /// <summary>How a mono source is spread over a stereo output pair.</summary>
 public enum PanLaw
@@ -34,8 +34,11 @@ public static class Levels
     /// <summary>Routes quieter than this are treated as off when listing mixes. Raw 1 is −90.3 dB.</summary>
     public const double SilentBelowDb = -80;
 
-    public static double RawToDb(long raw) =>
-        raw <= 0 ? double.NegativeInfinity : 20 * Math.Log10((double)raw / UnityRaw);
+    public static double RawToDb(long raw) => RawToDb(raw, UnityRaw);
+
+    /// <summary>dB of a linear volume value whose 0 dB is at <paramref name="unity"/>.</summary>
+    public static double RawToDb(long raw, long unity) =>
+        raw <= 0 ? double.NegativeInfinity : 20 * Math.Log10((double)raw / unity);
 
     /// <summary>
     /// The value to actually write to a volume control: always even. The kernel driver stores the
@@ -44,7 +47,10 @@ public static class Levels
     /// </summary>
     public static long Even(long raw) => raw & ~1L;
 
-    public static long DbToRaw(double db)
+    public static long DbToRaw(double db) => DbToRaw(db, UnityRaw, MaxRaw);
+
+    /// <summary>A linear volume value whose 0 dB is at <paramref name="unity"/>, at most <paramref name="max"/>.</summary>
+    public static long DbToRaw(double db, long unity, long max)
     {
         if (double.IsNaN(db))
         {
@@ -56,7 +62,7 @@ public static class Levels
             return 0;
         }
 
-        return Math.Clamp((long)Math.Round(UnityRaw * Math.Pow(10, db / 20)), 0, MaxRaw);
+        return Math.Clamp((long)Math.Round(unity * Math.Pow(10, db / 20)), 0, max);
     }
 
     public static double MicGainDb(long raw) => raw;
@@ -66,6 +72,38 @@ public static class Levels
     public static long MicGainRaw(double db) => Math.Clamp((long)Math.Round(db), 0, MicGainMax);
 
     public static long LineGainRaw(double db) => Math.Clamp((long)Math.Round(db * 2), 0, LineGainMax);
+
+    // PC mode (driver snd-usb-babyface-pro, see docs/hardware.md). The matrix is linear like
+    // class-compliant mode's, with +6 dB at the top of each scale. Output masters run in 0.5 dB
+    // steps from −90.5 dB, 0 is mute. Gains are whole dB.
+
+    /// <summary>0 dB for a mono source (AN1 to AN4) in PC mode's matrix; the driver's 0x16a0.</summary>
+    public const long ProMonoUnityRaw = 0x16a0;
+
+    /// <summary>+6 dB for a mono source in PC mode's matrix.</summary>
+    public const long ProMonoMaxRaw = 11585;
+
+    /// <summary>0 dB for a stereo source in PC mode's matrix.</summary>
+    public const long ProStereoUnityRaw = 0x2000;
+
+    /// <summary>+6 dB for a stereo source in PC mode's matrix.</summary>
+    public const long ProStereoMaxRaw = 16384;
+
+    /// <summary>The loudest PC-mode output master, +6 dB.</summary>
+    public const long ProMasterMaxRaw = 193;
+
+    /// <summary>PC-mode output master: 0 is mute, then −90 dB … +6 dB in 0.5 dB steps (181 = 0 dB).</summary>
+    public static double ProMasterDb(long raw) => raw <= 0 ? double.NegativeInfinity : -90.5 + raw * 0.5;
+
+    public static long ProMasterRaw(double db) => double.IsNegativeInfinity(db)
+        ? 0
+        : Math.Clamp((long)Math.Round((db + 90.5) * 2), 1, ProMasterMaxRaw);
+
+    public const long ProMicGainMax = 65;
+
+    public const long ProLineGainMax = 9;
+
+    public static long ProGainRaw(double db, bool mic) => Math.Clamp((long)Math.Round(db), 0, mic ? ProMicGainMax : ProLineGainMax);
 
     /// <summary>Linear gain factors for the left and right side at a given pan.</summary>
     public static (double Left, double Right) PanGains(double pan, PanLaw law)
@@ -82,22 +120,28 @@ public static class Levels
     }
 
     /// <summary>Raw values for the two route controls of a mono source on a stereo pair.</summary>
-    public static (long Left, long Right) Split(Mix mix, PanLaw law)
+    public static (long Left, long Right) Split(Mix mix, PanLaw law) => Split(mix, law, UnityRaw, MaxRaw);
+
+    /// <summary>Same as <see cref="Split(Mix, PanLaw)"/> on a scale with 0 dB at <paramref name="unity"/>.</summary>
+    public static (long Left, long Right) Split(Mix mix, PanLaw law, long unity, long max)
     {
         if (double.IsNegativeInfinity(mix.LevelDb))
         {
             return (0, 0);
         }
 
-        var amplitude = UnityRaw * Math.Pow(10, mix.LevelDb / 20);
+        var amplitude = unity * Math.Pow(10, mix.LevelDb / 20);
         var (left, right) = PanGains(mix.Pan, law);
         return (ToRaw(amplitude * left), ToRaw(amplitude * right));
 
-        static long ToRaw(double value) => Math.Clamp((long)Math.Round(value), 0, MaxRaw);
+        long ToRaw(double value) => Math.Clamp((long)Math.Round(value), 0, max);
     }
 
     /// <summary>Level and pan from the two raw route values. Inverse of <see cref="Split"/>.</summary>
-    public static Mix Combine(long left, long right, PanLaw law)
+    public static Mix Combine(long left, long right, PanLaw law) => Combine(left, right, law, UnityRaw);
+
+    /// <summary>Same as <see cref="Combine(long, long, PanLaw)"/> on a scale with 0 dB at <paramref name="unity"/>.</summary>
+    public static Mix Combine(long left, long right, PanLaw law, long unity)
     {
         if (left <= 0 && right <= 0)
         {
@@ -111,19 +155,37 @@ public static class Levels
             {
                 var amplitude = Math.Sqrt(l * l + r * r);
                 var pan = Math.Atan2(r, l) / (Math.PI / 2) * 200 - 100;
-                return new Mix(20 * Math.Log10(amplitude / UnityRaw), pan);
+                return new Mix(20 * Math.Log10(amplitude / unity), pan);
             }
 
             case PanLaw.Balance:
             {
                 var amplitude = Math.Max(l, r);
                 var pan = l == r ? 0 : l > r ? -(1 - r / l) * 100 : (1 - l / r) * 100;
-                return new Mix(20 * Math.Log10(amplitude / UnityRaw), pan);
+                return new Mix(20 * Math.Log10(amplitude / unity), pan);
             }
 
             default:
                 throw new ArgumentOutOfRangeException(nameof(law));
         }
+    }
+
+    /// <summary>
+    /// Level and balance of a stereo pair whose left side is at <paramref name="leftDb"/> and right
+    /// side at <paramref name="rightDb"/>: the louder side sets the level. Inverse of splitting a
+    /// mix with <see cref="PanLaw.Balance"/>.
+    /// </summary>
+    public static Mix BalanceOf(double leftDb, double rightDb)
+    {
+        double l = double.IsNegativeInfinity(leftDb) ? 0 : Math.Pow(10, leftDb / 20);
+        double r = double.IsNegativeInfinity(rightDb) ? 0 : Math.Pow(10, rightDb / 20);
+        if (l <= 0 && r <= 0)
+        {
+            return new Mix(double.NegativeInfinity, 0);
+        }
+
+        var pan = l == r ? 0 : l > r ? -(1 - r / l) * 100 : (1 - l / r) * 100;
+        return new Mix(Math.Max(leftDb, rightDb), pan);
     }
 
     // Faders (the TUI's level bars and keys). A fader runs linearly in dB from FaderFloorDb to

@@ -262,7 +262,8 @@ public sealed class HotplugSetup(BbfmixPaths paths, HotplugLocations? locations 
             return null;
         }
 
-        var words = exec["ExecStart=".Length..].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        // systemd's prefixes ("-" ignores a failure) come before the program.
+        var words = exec["ExecStart=".Length..].TrimStart('-', '@', ':', '+', '!').Split(' ', StringSplitOptions.RemoveEmptyEntries);
         foreach (var word in words.Take(2).Select(w => w.Trim('"')))
         {
             if (word.StartsWith('/') && !File.Exists(word))

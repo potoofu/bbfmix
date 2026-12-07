@@ -1,4 +1,4 @@
-using Bbfmix.Core.Babyface;
+using Bbfmix.Core.Devices;
 
 namespace Bbfmix.Core.Presets;
 
@@ -25,6 +25,12 @@ public sealed record Preset
 {
     public string? Description { get; init; }
 
+    /// <summary>
+    /// The USB mode the preset was written for. Presets from before bbfmix knew PC mode have none
+    /// in their file and are class-compliant. See <see cref="PresetModes"/> for using one in the other mode.
+    /// </summary>
+    public DeviceMode Mode { get; init; } = DeviceMode.ClassCompliant;
+
     /// <summary>The pan law the mix levels and pans in this preset were written with.</summary>
     public PanLaw PanLaw { get; init; } = PanLaw.ConstantPower;
 
@@ -37,9 +43,16 @@ public sealed record Preset
 
     public IReadOnlyDictionary<Output, double> OutputLevels { get; init; } = new Dictionary<Output, double>();
 
+    /// <summary>
+    /// The mode's own settings (<see cref="IMixerDevice.Settings"/>: PC mode's EQ, width, DIM …) by
+    /// key, as text in the setting's units ("+3.0 dB", "Bell", "on"). Those not listed are set to the
+    /// driver's default; only values that differ from it are saved.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> Settings { get; init; } = new Dictionary<string, string>();
+
     /// <summary>Inputs that have settings: AN1, AN2 (mic), IN3, IN4 (line).</summary>
     public static IReadOnlyList<Input> ConfigurableInputs { get; } =
-        [.. Channels.AllInputs.Where(i => ControlNames.Gain(i) is not null)];
+        [.. Channels.AllInputs.Where(Channels.HasGain)];
 
     public static InputSettings DefaultSettings(Input input) => Channels.IsMic(input)
         ? new InputSettings(null, Phantom: false, Pad: false)
@@ -52,60 +65,6 @@ public sealed record Preset
         .Max();
 
     /// <summary>
-    /// The raw value of every control this preset decides: all 288 routes, 48V, PAD,
-    /// sensitivity and device settings, and the listed gains and output levels.
-    /// </summary>
-    public IReadOnlyDictionary<string, long> TargetValues()
-    {
-        var values = new Dictionary<string, long>(StringComparer.Ordinal);
-
-        foreach (var pair in Channels.AllPairs)
-        {
-            var (left, right) = Channels.Outputs(pair);
-            Mixes.TryGetValue(pair, out var mix);
-            foreach (var source in Channels.AllSources)
-            {
-                var (rawLeft, rawRight) = mix is not null && mix.TryGetValue(source, out var m)
-                    ? Levels.Split(m, PanLaw)
-                    : (0, 0);
-                values[ControlNames.Route(source, left)] = Levels.Even(rawLeft);
-                values[ControlNames.Route(source, right)] = Levels.Even(rawRight);
-            }
-        }
-
-        foreach (var input in ConfigurableInputs)
-        {
-            var settings = Inputs.TryGetValue(input, out var s) ? s : DefaultSettings(input);
-            if (settings.GainDb is { } gain)
-            {
-                values[ControlNames.Gain(input)!] = Channels.IsMic(input) ? Levels.MicGainRaw(gain) : Levels.LineGainRaw(gain);
-            }
-
-            if (Channels.IsMic(input))
-            {
-                values[ControlNames.Phantom(input)!] = settings.Phantom == true ? 1 : 0;
-                values[ControlNames.Pad(input)!] = settings.Pad == true ? 1 : 0;
-            }
-            else
-            {
-                values[ControlNames.Sensitivity(input)!] = (long)(settings.Sensitivity ?? LineSensitivity.Minus10dBV);
-            }
-        }
-
-        values[ControlNames.ClockSource] = (long)Device.Clock;
-        values[ControlNames.SpdifOptical] = Device.SpdifOptical ? 1 : 0;
-        values[ControlNames.SpdifPro] = Device.SpdifPro ? 1 : 0;
-        values[ControlNames.SpdifEmphasis] = Device.SpdifEmphasis ? 1 : 0;
-
-        foreach (var (output, db) in OutputLevels)
-        {
-            values[ControlNames.OutputLevel(output)] = Levels.DbToRaw(db) & ~1L; // even values only, see BabyfaceModel
-        }
-
-        return values;
-    }
-
-    /// <summary>
     /// Reads the mixer into a preset. Routes quieter than <see cref="Levels.SilentBelowDb"/> are
     /// left out (bbfpromix leaves many routes at raw 1, −90 dB). Output levels are not captured.
     /// A gain is only captured when the kernel holds a non-zero value: 0 almost always means
@@ -116,7 +75,7 @@ public sealed record Preset
     /// reports 0, and its output levels, updated where the kernel knows the level.
     /// </para>
     /// </summary>
-    public static Preset Capture(BabyfaceModel model, PanLaw law, string? description = null, Preset? previous = null)
+    public static Preset Capture(IMixerDevice model, PanLaw law, string? description = null, Preset? previous = null)
     {
         var preset = Capture(model, law, description ?? previous?.Description);
         if (previous is null)
@@ -133,13 +92,13 @@ public sealed record Preset
         return preset with { Inputs = inputs, OutputLevels = outputLevels };
     }
 
-    private static Preset Capture(BabyfaceModel model, PanLaw law, string? description)
+    private static Preset Capture(IMixerDevice model, PanLaw law, string? description)
     {
         var mixes = new Dictionary<OutputPair, IReadOnlyDictionary<Source, Mix>>();
         foreach (var pair in Channels.AllPairs)
         {
             var mix = new Dictionary<Source, Mix>();
-            foreach (var source in Channels.AllSources)
+            foreach (var source in model.Sources)
             {
                 var m = model.GetMix(source, pair, law);
                 if (m.LevelDb > Levels.SilentBelowDb)
@@ -167,14 +126,19 @@ public sealed record Preset
         return new Preset
         {
             Description = description,
+            Mode = model.Mode,
             PanLaw = law,
             Device = new DeviceSettings(
                 model.GetClockSource(),
-                model.GetSwitch(ControlNames.SpdifOptical),
-                model.GetSwitch(ControlNames.SpdifPro),
-                model.GetSwitch(ControlNames.SpdifEmphasis)),
+                model.Has(DeviceSwitch.SpdifOptical) && model.GetSwitch(DeviceSwitch.SpdifOptical),
+                model.Has(DeviceSwitch.SpdifPro) && model.GetSwitch(DeviceSwitch.SpdifPro),
+                model.Has(DeviceSwitch.SpdifEmphasis) && model.GetSwitch(DeviceSwitch.SpdifEmphasis)),
             Inputs = inputs,
             Mixes = mixes,
+            Settings = model.Settings
+                .Select(setting => (setting, raw: model.GetSetting(setting)))
+                .Where(x => x.raw != x.setting.Default)
+                .ToDictionary(x => x.setting.Key, x => x.setting.Format(x.raw)),
         };
     }
 }

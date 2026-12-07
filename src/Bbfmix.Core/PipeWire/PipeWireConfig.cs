@@ -1,10 +1,14 @@
 using System.Globalization;
 using System.Text;
-using Bbfmix.Core.Babyface;
+using Bbfmix.Core.Devices;
 
 namespace Bbfmix.Core.PipeWire;
 
-/// <summary>The Babyface's two PipeWire nodes in the "Pro Audio" profile, 12 channels each (AUX0 .. AUX11).</summary>
+/// <summary>
+/// The Babyface's two PipeWire nodes in the "Pro Audio" profile: 12 channels each (AUX0 .. AUX11)
+/// in class-compliant mode, 14 in PC mode. Their names differ between the modes (<c>-00</c> and
+/// <c>-05</c> before <c>.pro-output-0</c>).
+/// </summary>
 public sealed record BabyfaceNodes(string Playback, string Capture);
 
 /// <summary>
@@ -18,8 +22,12 @@ public sealed record BabyfaceNodes(string Playback, string Capture);
 /// into the sink or the source's mixer.</item>
 /// </list>
 /// Links are made by WirePlumber from <c>target.object</c>, so they come back by themselves when
-/// the Babyface is replugged. No <c>node.dont-fallback</c>: with it, loopbacks were seen to vanish
-/// for good when the Babyface was unplugged (see docs/hardware.md).
+/// the Babyface is replugged. The streams to and from the Babyface have <c>node.dont-fallback</c>
+/// and <c>node.linger</c>: when their node isn't there (unplugged, another profile, or the other
+/// USB mode, whose nodes have other names) they wait for it instead of linking to the default
+/// devices. Without the fallback, mic feeds captured the default source in PC mode. Without
+/// <c>node.linger</c>, WirePlumber 0.5 destroys a stream whose target is missing
+/// (linking/find-defined-target.lua), which is why loopbacks vanished after a replug.
 /// </summary>
 public static class PipeWireConfig
 {
@@ -35,7 +43,7 @@ public static class PipeWireConfig
         var text = new StringBuilder();
         text.AppendLine(Header);
         text.AppendLine("# change the profile and run \"bbfmix pw generate\", or use the routing screen in bbfmix.");
-        text.AppendLine($"# Babyface nodes: {nodes.Playback}, {nodes.Capture}");
+        text.AppendLine($"{NodesLine}{nodes.Playback}, {nodes.Capture}");
         text.AppendLine();
         text.AppendLine("context.modules = [");
 
@@ -86,6 +94,7 @@ public static class PipeWireConfig
                 ("node.name", Q(sink.NodeName + ".out")),
                 ("node.description", Q($"{sink.Description} → Babyface")),
                 ("target.object", Q(nodes.Playback)),
+                .. WaitForTarget,
                 ("audio.position", Positions(sink.Playback.Select(Aux))),
                 ("stream.dont-remix", "true"),
                 ("node.passive", "true"),
@@ -124,6 +133,7 @@ public static class PipeWireConfig
             [
                 ("node.name", Q(id + ".in")),
                 ("target.object", Q(nodes.Capture)),
+                .. WaitForTarget,
                 ("audio.position", Positions(feed.All.Select(Aux))),
                 ("stream.dont-remix", "true"),
                 ("node.passive", "true"),
@@ -138,6 +148,29 @@ public static class PipeWireConfig
                 ("audio.position", feed.IsStereo ? "[ FL FR ]" : "[ MONO ]"),
             ]);
     }
+
+    /// <summary>Wait for the Babyface's node when it is missing, instead of linking to the default device.</summary>
+    private static readonly (string, string)[] WaitForTarget = [("node.dont-fallback", "true"), ("node.linger", "true")];
+
+    private const string NodesLine = "# Babyface nodes: ";
+
+    /// <summary>The Babyface nodes a generated file targets, from its header; null for other files.</summary>
+    public static BabyfaceNodes? TargetsOf(string fileText)
+    {
+        if (!fileText.StartsWith(Header, StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        var line = fileText.Split('\n').FirstOrDefault(l => l.StartsWith(NodesLine, StringComparison.Ordinal));
+        return line?[NodesLine.Length..].Split(", ") is [var playback, var capture] ? new BabyfaceNodes(playback, capture.TrimEnd('\r')) : null;
+    }
+
+    /// <summary>A generated file with its Babyface node names replaced, and nothing else changed.</summary>
+    public static string Retarget(string fileText, BabyfaceNodes from, BabyfaceNodes to) => fileText
+        .Replace(Q(from.Playback), Q(to.Playback), StringComparison.Ordinal)
+        .Replace(Q(from.Capture), Q(to.Capture), StringComparison.Ordinal)
+        .Replace($"{NodesLine}{from.Playback}, {from.Capture}", $"{NodesLine}{to.Playback}, {to.Capture}", StringComparison.Ordinal);
 
     private static IEnumerable<(string, string)> Priority(bool isDefault) =>
         isDefault ? [("priority.session", DefaultPriority.ToString(CultureInfo.InvariantCulture))] : [];

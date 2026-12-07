@@ -1,4 +1,6 @@
-using Bbfmix.Core.Babyface;
+using Bbfmix.Core.Devices;
+using Bbfmix.Core.Devices.ClassCompliant;
+using Bbfmix.Core.Devices.Pro;
 using Bbfmix.Core.Commands;
 using Bbfmix.Core.Mixer;
 
@@ -52,7 +54,7 @@ public class SetRequestTests
         Assert.Equal(new PadSet(Input.AN1, false), Parse("an1 pad off"));
         Assert.Equal(new SensitivitySet(Input.IN4, LineSensitivity.Plus4dBu), Parse("in4 sens +4dbu"));
         Assert.Equal(new ClockSet(ClockSource.Internal), Parse("clock internal"));
-        Assert.Equal(new SwitchSet("spdif-optical", ControlNames.SpdifOptical, true), Parse("spdif-optical on"));
+        Assert.Equal(new SwitchSet("spdif-optical", DeviceSwitch.SpdifOptical, true), Parse("spdif-optical on"));
     }
 
     [Theory]
@@ -76,7 +78,7 @@ public class SetRequestTests
     public void Apply_changes_the_mixer()
     {
         using var backend = new FakeMixerBackend();
-        var model = new BabyfaceModel(backend);
+        var model = new ClassCompliantDevice(backend);
 
         Parse("phones pcm-ph3 0", "l100").Apply(model, PanLaw.ConstantPower);
         Parse("phones level -6.0206").Apply(model, PanLaw.ConstantPower);
@@ -87,5 +89,27 @@ public class SetRequestTests
         Assert.Equal(16384, model.GetOutputLevelRaw(Output.PH3));
         Assert.Equal(16384, model.GetOutputLevelRaw(Output.PH4));
         Assert.Equal(18, backend.Read("Line-IN4 Gain"));
+    }
+
+    [Fact]
+    public void Each_mode_resolves_the_source_its_own_way()
+    {
+        var pc = new ProDevice(ProDevice.CreateFake());
+        var cc = new ClassCompliantDevice(new FakeMixerBackend());
+
+        var route = Assert.IsType<RouteSet>(Parse("phones pcm-ph3 -6").For(pc));
+        Assert.Equal(Source.StereoPlayback(Output.PH3), route.Source);
+        Assert.Equal(Source.FromPlayback(Output.PH3), Assert.IsType<RouteSet>(Parse("phones pcm-ph3 -6").For(cc)).Source);
+
+        Assert.Equal(Source.StereoInput(Input.AS1), Assert.IsType<RouteSet>(Parse("main as1/2 -6").For(pc)).Source);
+        Assert.Contains("no source as12", Assert.Throws<MixerException>(() => Parse("main as12 -6").For(cc)).Message);
+        Assert.Contains("no source as1 ", Assert.Throws<MixerException>(() => Parse("main as1 -6").For(pc)).Message);
+    }
+
+    [Fact]
+    public void Boost_is_parsed_but_only_pc_mode_has_it()
+    {
+        Assert.Equal(new SensitivitySet(Input.IN3, LineSensitivity.Boost), Parse("in3 sens boost"));
+        Assert.Throws<MixerException>(() => Parse("in3 sens boost").Apply(new ClassCompliantDevice(new FakeMixerBackend()), PanLaw.ConstantPower));
     }
 }

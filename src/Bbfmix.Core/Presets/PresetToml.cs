@@ -1,5 +1,5 @@
 using System.Text;
-using Bbfmix.Core.Babyface;
+using Bbfmix.Core.Devices;
 using Bbfmix.Core.Config;
 using Tomlyn.Model;
 
@@ -24,6 +24,8 @@ public static class PresetToml
             # Levels are in dB (0 = unity, up to +6). Pan is -100 (left) .. 0 .. 100 (right).
             # Output pairs: main, phones, spdif, adat34, adat56, adat78.
             # Sources: inputs an1, an2, in3, in4, as1, as2, adat3 .. adat8; playback pcm-an1 .. pcm-adat8.
+            # In PC mode: an1 .. in4, and the stereo pairs as12, adat34 .. adat78, pcm-an12 .. pcm-adat78,
+            # whose pan is a balance.
             """);
         text.AppendLine();
 
@@ -32,6 +34,7 @@ public static class PresetToml
             text.AppendLine($"description = {TomlText.Quote(preset.Description)}");
         }
 
+        text.AppendLine($"mode = {TomlText.Quote(preset.Mode == DeviceMode.Pro ? "pc" : "class-compliant")}  # the USB mode it was saved in");
         text.AppendLine($"pan_law = {TomlText.Quote(BbfmixConfig.FormatPanLaw(preset.PanLaw))}");
         text.AppendLine();
 
@@ -60,7 +63,12 @@ public static class PresetToml
             }
             else
             {
-                text.AppendLine($"sens = {TomlText.Quote(settings.Sensitivity == LineSensitivity.Plus4dBu ? "+4dbu" : "-10dbv")}");
+                text.AppendLine($"sens = {TomlText.Quote(settings.Sensitivity switch
+                {
+                    LineSensitivity.Plus4dBu => "+4dbu",
+                    LineSensitivity.Boost => "boost",
+                    _ => "-10dbv",
+                })}");
             }
         }
 
@@ -73,11 +81,22 @@ public static class PresetToml
 
             text.AppendLine();
             text.AppendLine($"[mixes.{Channels.Key(pair)}]  # {Channels.Label(pair)}");
-            foreach (var source in Channels.AllSources.Where(mix.ContainsKey))
+            foreach (var source in Channels.AllSources.Concat(Channels.AllStereoSources).Where(mix.ContainsKey))
             {
                 var m = mix[source];
                 var level = double.IsNegativeInfinity(m.LevelDb) ? "\"off\"" : TomlText.Number(m.LevelDb);
                 text.AppendLine($"{source.Key} = {{ level = {level}, pan = {TomlText.Number(m.Pan)} }}  # {source.Label}");
+            }
+        }
+
+        if (preset.Settings.Count > 0)
+        {
+            text.AppendLine();
+            text.AppendLine("# Settings of this USB mode that differ from the driver's defaults (EQ, width, DIM …).");
+            text.AppendLine("[settings]");
+            foreach (var (key, value) in preset.Settings.OrderBy(kv => kv.Key, StringComparer.Ordinal))
+            {
+                text.AppendLine($"{key} = {TomlText.Quote(value)}");
             }
         }
 
@@ -98,21 +117,30 @@ public static class PresetToml
     {
         var r = new TomlReader(source);
         var root = r.Parse(text);
-        r.OnlyKeys(root, "the top level", "description", "pan_law", "device", "inputs", "mixes", "output_levels");
+        r.OnlyKeys(root, "the top level", "description", "mode", "pan_law", "device", "inputs", "mixes", "output_levels", "settings");
 
         var panLawText = r.String(root, "pan_law", "the top level");
         var panLaw = panLawText is null
             ? PanLaw.ConstantPower
             : BbfmixConfig.ParsePanLaw(panLawText) ?? throw r.Error($"has an unknown pan_law \"{panLawText}\".");
 
+        var mode = r.String(root, "mode", "the top level")?.ToLowerInvariant() switch
+        {
+            null or "class-compliant" or "cc" => DeviceMode.ClassCompliant,
+            "pc" => DeviceMode.Pro,
+            var other => throw r.Error($"has an unknown mode \"{other}\". Use \"class-compliant\" or \"pc\"."),
+        };
+
         return new Preset
         {
             Description = r.String(root, "description", "the top level"),
+            Mode = mode,
             PanLaw = panLaw,
             Device = ParseDevice(r, r.Table(root, "device", "the top level")),
             Inputs = ParseInputs(r, r.Table(root, "inputs", "the top level")),
             Mixes = ParseMixes(r, r.Table(root, "mixes", "the top level")),
             OutputLevels = ParseOutputLevels(r, r.Table(root, "output_levels", "the top level")),
+            Settings = ParseSettings(r, r.Table(root, "settings", "the top level")),
         };
     }
 
@@ -149,7 +177,7 @@ public static class PresetToml
 
         foreach (var key in table.Keys)
         {
-            if (!Channels.TryParseInput(key, out var input) || ControlNames.Gain(input) is null)
+            if (!Channels.TryParseInput(key, out var input) || !Channels.HasGain(input))
             {
                 throw r.Error($"has [inputs.{key}], but only an1, an2, in3 and in4 have settings.");
             }
@@ -175,7 +203,8 @@ public static class PresetToml
                 {
                     null or "-10dbv" => LineSensitivity.Minus10dBV,
                     "+4dbu" => LineSensitivity.Plus4dBu,
-                    var other => throw r.Error($"has an unknown sens \"{other}\" in {where}. Use \"-10dbv\" or \"+4dbu\"."),
+                    "boost" => LineSensitivity.Boost,
+                    var other => throw r.Error($"has an unknown sens \"{other}\" in {where}. Use \"-10dbv\", \"+4dbu\" or (PC mode) \"boost\"."),
                 };
                 inputs[input] = new InputSettings(gain, Sensitivity: sens);
             }
@@ -274,5 +303,23 @@ public static class PresetToml
         }
 
         return levels;
+    }
+
+    // The values are checked when the preset is used: only the device knows its settings.
+    private static Dictionary<string, string> ParseSettings(TomlReader r, TomlTable? table)
+    {
+        var settings = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (key, value) in table ?? new TomlTable())
+        {
+            settings[key] = value switch
+            {
+                string text => text,
+                bool on => on ? "on" : "off",
+                long or double => Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture)!,
+                _ => throw r.Error($"has a value for {key} in [settings] that is not text, a number or true/false."),
+            };
+        }
+
+        return settings;
     }
 }

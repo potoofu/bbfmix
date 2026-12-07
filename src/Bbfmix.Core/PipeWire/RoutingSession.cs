@@ -1,5 +1,5 @@
 using System.Text.RegularExpressions;
-using Bbfmix.Core.Babyface;
+using Bbfmix.Core.Devices;
 using Bbfmix.Core.Config;
 using Bbfmix.Core.Hotplug;
 using Bbfmix.Core.Logging;
@@ -18,6 +18,12 @@ public enum GeneratedFileState
     UpToDate,
     Differs,
 
+    /// <summary>
+    /// The file targets other Babyface nodes than the ones in PipeWire: the unit is in the other USB
+    /// mode (or it is another unit). Its devices wait for those nodes, so they are silent.
+    /// </summary>
+    OtherNodes,
+
     /// <summary>A file of that name exists that bbfmix didn't write.</summary>
     Foreign,
 }
@@ -27,7 +33,7 @@ public enum GeneratedFileState
 /// profile, how each virtual device reaches the hardware mixer, and writing the generated file.
 /// Edits stay in memory until <see cref="Write"/>.
 /// </summary>
-public sealed partial class RoutingSession(BabyfaceModel model, PanLaw panLaw, string configFile, IPipeWireHost host)
+public sealed partial class RoutingSession(IMixerDevice model, PanLaw panLaw, string configFile, IPipeWireHost host)
 {
     private PipeWireProfile _saved = BbfmixConfig.Load(configFile).PipeWire;
 
@@ -78,6 +84,9 @@ public sealed partial class RoutingSession(BabyfaceModel model, PanLaw panLaw, s
 
     public string? Generated { get; private set; }
 
+    /// <summary>The Babyface nodes the file on disk targets; null when there is no generated file.</summary>
+    public BabyfaceNodes? FileNodes { get; private set; }
+
     public string FilePath => Path.Combine(host.ConfigDir, PipeWireConfig.FileName);
 
     /// <summary>Asks PipeWire again and compares the profile with the file on disk.</summary>
@@ -107,10 +116,12 @@ public sealed partial class RoutingSession(BabyfaceModel model, PanLaw panLaw, s
         Conflicts = PipeWireSystem.Conflicts(host.ConfigDir, PipeWireSystem.NodeNames(Profile));
         Generated = Nodes is null || Profile.Validate().Count > 0 ? null : PipeWireConfig.Generate(Profile, Nodes);
         var onDisk = File.Exists(FilePath) ? File.ReadAllText(FilePath) : null;
+        FileNodes = onDisk is null ? null : PipeWireConfig.TargetsOf(onDisk);
         FileState = onDisk is not null && !onDisk.StartsWith(PipeWireConfig.Header, StringComparison.Ordinal) ? GeneratedFileState.Foreign
             : Generated is null ? GeneratedFileState.Unknown
             : onDisk is null ? (Profile.IsEmpty ? GeneratedFileState.UpToDate : GeneratedFileState.Missing)
             : onDisk == Generated ? GeneratedFileState.UpToDate
+            : FileNodes is not null && FileNodes != Nodes ? GeneratedFileState.OtherNodes
             : GeneratedFileState.Differs;
     }
 

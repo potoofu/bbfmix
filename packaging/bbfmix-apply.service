@@ -1,14 +1,18 @@
 # Installed by the bbfmix package. Applies the active bbfmix preset to the
 # RME Babyface Pro when it is plugged in, and at login if it is already connected.
+# In PC mode it is the preset saved for PC mode, and when the unit came back in
+# the other USB mode, the PipeWire file is moved to its nodes.
 [Unit]
 Description=Apply the active bbfmix preset to the RME Babyface Pro
-After=sound.target
+After=sound.target wireplumber.service
 
 [Service]
 Type=oneshot
 # Give alsa-restore (which also runs on plug-in) a moment to finish first.
 ExecStartPre=/usr/bin/sleep 2
-ExecStart=/usr/bin/bbfmix preset apply --active --resync --if-present
+# "-": the PipeWire step runs even when the preset can't be applied.
+ExecStart=-/usr/bin/bbfmix preset apply --active --resync --if-present
+ExecStart=/usr/bin/bbfmix pw follow --if-present
 
 [Install]
 WantedBy=default.target

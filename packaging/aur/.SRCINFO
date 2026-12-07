@@ -13,6 +13,7 @@ pkgbase = bbfmix
 	depends = glibc
 	optdepends = pipewire: virtual devices (bbfmix pw, the Routing screen)
 	optdepends = wireplumber: connects the virtual devices and keeps the default devices
+	optdepends = snd-usb-babyface-pro-dkms: PC mode, the Babyface's own USB mode (AUR)
 	options = !strip
 	options = !debug
 	source = bbfmix-0.1.1.tar.gz::https://github.com/potoofu/bbfmix/archive/refs/tags/v0.1.1.tar.gz

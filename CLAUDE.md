@@ -35,8 +35,10 @@ Logs: `~/.local/state/bbfmix/bbfmix.log` (`-v` or `BBFMIX_DEBUG=1` for details);
 ## Conventions
 
 - File-scoped namespaces, nullable enabled, 4-space indent.
-- Control names and the channel tables live only in `Bbfmix.Core`
-  (`BabyfaceModel`). Everything else uses typed channels.
+- Everything outside `Bbfmix.Core/Devices` uses `IMixerDevice` and typed
+  channels. A mode's control names, scales and driver quirks live only in its
+  own folder (`Devices/ClassCompliant`, `Devices/Pro`); `MixerDevices` picks
+  the implementation. `ArchitectureTests` checks this.
 - All dB/raw and pan maths in one place, with unit tests.
 - Tests use `FakeMixerBackend`. No test may need the device.
 
