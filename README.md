@@ -256,11 +256,15 @@ What changes with the mode:
   the Babyface's nodes instead of falling back to other devices. After a
   switch, the hotplug service moves the generated file to the new nodes and
   restarts PipeWire (`bbfmix pw follow` does the same by hand).
+  PC mode mixes playback channels only as stereo pairs (PCM AN1/2, PCM
+  PH3/4, ...), so a virtual output that should work in both modes plays on
+  one pair, such as `pcm-ph3` and `pcm-ph4`, not one channel each of two
+  pairs.
 - **A running mixer** follows the switch: it starts again for the new mode.
 
-PC mode in bbfmix is new: it is tested on one unit, and some of the EQ's
-units come from the driver's ranges rather than from listening (bbfmix marks
-them with `*`). `--fake-pc` runs any command against a simulated unit in PC
+PC mode in bbfmix is new: it is tested on one unit. The EQ and low-cut values
+were measured on it; the DIM amount still comes from the driver's range
+rather than from listening (bbfmix marks it with `*`). `--fake-pc` runs any command against a simulated unit in PC
 mode.
 
 ## Command line

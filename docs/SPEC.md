@@ -368,6 +368,10 @@ prompts, help) are modes, so all keys go through one place. Choices made:
 
 ### M6: proprietary mode (optional driver)
 
+Done 2026-12-07 on branch `feat/m6-pc-mode`, tried on the user's unit in
+both modes. Left for later: the latency measurement (needs an optical cable)
+and the DIM amount (works by ear, amount not measured).
+
 The Babyface has a second USB mode, "PC mode" (`2a39:3fc0`), which the stock
 kernel can't drive. The out-of-tree driver `snd-usb-babyface-pro`
 (https://github.com/ismail-bahloul/babyface-pro-linux, AUR
@@ -396,23 +400,23 @@ What the modes give (sources in hardware.md):
   anything.
 
 Steps:
-- [ ] Measure CC mode's round trip with an optical cable loop (ADAT/S/PDIF
-      out to in), through PipeWire at quantum 32/64/128/256, to compare
-      with the driver's published figures. Writes only to the optical
-      output.
+- [ ] Later, not needed to close M6: measure CC mode's round trip with an
+      optical cable loop (ADAT/S/PDIF out to in), through PipeWire at quantum
+      32/64/128/256, to compare with the driver's published figures. Writes
+      only to the optical output. Needs an optical cable.
 - [x] Record the driver's control list (names, types, ranges) from its
       documentation and, once the user has switched modes, from the device;
       a fixture like `babyface-controls.txt` for tests. Note the driver
       version: names may change before mainline. Done 2026-12-07 with the
       driver 0.2.8: 240 controls in `Devices/Pro/pc-mode-controls.txt`,
       notes in hardware.md. Controls are identified by name and index.
-- [ ] Device layer: detect the mode from the USB ID and the card's
+- [x] Device layer: detect the mode from the USB ID and the card's
       controls. A second model next to the class-compliant one for the driver's
       controls (its own names, scales and crosspoint law: the driver puts
       0 dB at 0x16a0 for mono sources), behind a common interface for what
       both modes share (routes, output levels, gains, 48V, PAD). A fake
       backend for PC mode, so the tests don't need the device.
-      Done 2026-12-07, not yet tried on hardware: controls by name and
+      Done 2026-12-07, and used on hardware since: controls by name and
       index (`ControlId`); `IMixerDevice` with class-compliant mode in
       `Devices/ClassCompliant` and PC mode in `Devices/Pro` (`ProDevice`:
       mono AN1-4, stereo pairs for the rest, mixed with a balance; 0 dB at
@@ -436,7 +440,7 @@ Steps:
 - [x] Mixer screen: the PC-mode controls where the mode has them (EQ and low
       cut per channel, width, DIM, mono, meters); hidden in CC mode, not
       dimmed. CLI: `set` and `dump` cover them.
-      Done 2026-12-07 (on the fake; not tried on hardware): a generic
+      Done 2026-12-07 (tried on hardware the same day): a generic
       `DeviceSetting` (key, range, units, driver default) per mode;
       `ProSettings` lists PC mode's, checked against the recorded control
       table: per analog input trim, phase, EQ on/off, three bands (type,
@@ -466,7 +470,7 @@ Steps:
       restores its own mixer across re-probe and resume; decide whether
       bbfmix still applies the preset there, and check what the unit does
       standalone after a host suspend.
-      Done 2026-12-07 (not yet tried on hardware): the rule matches both
+      Done 2026-12-07 (tried on hardware the same day): the rule matches both
       product ids. The service applies the active preset of the card's
       mode, because on plug-in the driver loads its own default mix (seen:
       every playback pair into every output); with no active preset for PC
@@ -490,7 +494,7 @@ Steps:
       generated file targets the `-00` nodes, so in PC mode its loopbacks
       fall back to the default devices (seen: Mic 1 on the phones through
       the Virtual Microphone); target the mode's nodes, and don't fall back.
-      Done 2026-12-07 (not yet tried on hardware): the streams to and from
+      Done 2026-12-07 (tried on hardware the same day): the streams to and from
       the Babyface have `node.dont-fallback` and `node.linger`, so when its
       nodes are missing (unplugged, another profile, the other mode) they
       wait silently instead of linking to the default devices. The file
@@ -524,13 +528,19 @@ Steps:
 
 ## Open questions
 
-- M6: does the unit keep its mixer when switched between CC and PC mode,
-  and does the driver's state restore fight bbfmix's preset on plug-in?
+- ~~M6: does the unit keep its mixer when switched between CC and PC mode,
+  and does the driver's state restore fight bbfmix's preset on plug-in?~~
+  Answered 2026-12-07: on plug-in in PC mode the driver loads its own mix
+  (every playback pair into every output), and the hotplug service then
+  applies the mode's active preset over it. On resume there is no udev add;
+  the driver keeps its mix and bbfmix leaves it.
 - M6: does EQ exist in CC mode at all? RME says the iPad app controls the
   unit fully in CC mode, so the hardware may have it there too; Linux
   doesn't expose it.
 
-- Desktop audio: send it to playback channels PH3/4 (`AUX2/3`, unity route to
-  the phones), or keep the current AN2/PH4 routing? PH3/4 is simpler.
+- ~~Desktop audio: send it to playback channels PH3/4 (`AUX2/3`, unity route to
+  the phones), or keep the current AN2/PH4 routing? PH3/4 is simpler.~~
+  Decided 2026-12-07: PH3/4. PC mode can't put AN2 + PH4 (one channel of two
+  pairs) on both ears.
 - Should IN4 be monitored in hardware only? Today it is monitored in hardware
   and also mixed into the desktop sink in software.
