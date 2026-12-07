@@ -1,3 +1,4 @@
+using Bbfmix.Core;
 using Bbfmix.Core.Devices;
 using Bbfmix.Core.Hotplug;
 using Bbfmix.Core.PipeWire;
@@ -20,6 +21,7 @@ internal sealed partial class MixerView
     private int _routingScroll;
     private int _field;
     private HotplugStatus? _hotplugStatus;
+    private ModeStatus? _modeStatus;
     private string? _setupMessage;
     private bool _setupMessageIsError;
     private IReadOnlyList<string> _fileLines = [];
@@ -80,6 +82,7 @@ internal sealed partial class MixerView
     private void RefreshSetup()
     {
         _routing.Refresh();
+        _modeStatus = new ModeProbe().Probe();
         try
         {
             _hotplugStatus = _hotplug?.Status();
@@ -578,6 +581,15 @@ internal sealed partial class MixerView
         var lines = new List<(string Text, Color Color)>();
         void Add(string text, Color? color = null) => lines.Add((text, color ?? Color.White));
 
+        Add("MODE  the Babyface's USB mode and the driver for it", Color.BrightCyan);
+        Add($"  Mixer            ● {SettingNames.Label(_session.Model.Mode)}{(_hotplug is null ? " (simulated)" : "")}", Color.BrightGreen);
+        foreach (var line in _modeStatus?.Lines() ?? [])
+        {
+            Add("  " + line.Text, Level(line.Level));
+        }
+
+        Add("  w shows how to install the PC-mode driver and switch modes.", Color.Gray);
+        Add("");
         Add("HOTPLUG  applies the active preset when the Babyface is plugged in and at login", Color.BrightCyan);
         Add($"  Active preset: {_session.ActivePreset ?? "none (p in the mixer picks one)"}", _session.ActivePreset is null ? Color.BrightYellow : Color.White);
         if (_hotplug is null)
@@ -634,12 +646,7 @@ internal sealed partial class MixerView
         Add("PIPEWIRE", Color.BrightCyan);
         foreach (var line in PipeWireStatus.Lines(_routing.Setup))
         {
-            Add("  " + line.Text, line.Level switch
-            {
-                StatusLevel.Ok => Color.BrightGreen,
-                StatusLevel.Problem => Color.BrightRed,
-                _ => Color.Gray,
-            });
+            Add("  " + line.Text, Level(line.Level));
         }
 
         if (_routing.Nodes is { } nodes)
@@ -665,6 +672,13 @@ internal sealed partial class MixerView
         {
             Add($"  ⚠ {file} also creates {node}", Color.BrightRed);
         }
+
+        static Color Level(StatusLevel level) => level switch
+        {
+            StatusLevel.Ok => Color.BrightGreen,
+            StatusLevel.Problem => Color.BrightRed,
+            _ => Color.Gray,
+        };
 
         var top = TopLines;
         var room = height - top - BottomLines;
@@ -696,7 +710,7 @@ internal sealed partial class MixerView
         }
 
         SetAttribute(Fg(Color.Gray));
-        AddStr(1, y + 3, Fit("i install / update hotplug  U how to undo  g check again  ↑↓ scroll  M R S screens  ? help  q quit", width - 2));
+        AddStr(1, y + 3, Fit("i install / update hotplug  U how to undo  w modes  g check again  ↑↓ scroll  M R S screens  ? help  q quit", width - 2));
     }
 
     private bool SetupKey(Key key)
@@ -736,6 +750,13 @@ internal sealed partial class MixerView
                 "the others need no root.",
             ];
             _fileTitle = "Undo hotplug";
+            _fileScroll = 0;
+            _mode = Mode.ViewFile;
+        }
+        else if (ch == 'w')
+        {
+            _fileLines = (_modeStatus ?? new ModeProbe().Probe()).Instructions();
+            _fileTitle = "USB modes";
             _fileScroll = 0;
             _mode = Mode.ViewFile;
         }

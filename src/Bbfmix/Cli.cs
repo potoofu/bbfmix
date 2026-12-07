@@ -81,6 +81,7 @@ internal static class Cli
         root.SetAction(result => RunTui(result, result.GetValue(boost)));
 
         root.Subcommands.Add(BuildCards());
+        root.Subcommands.Add(BuildMode());
         root.Subcommands.Add(BuildDump());
         root.Subcommands.Add(BuildGet());
         root.Subcommands.Add(BuildSet());
@@ -146,6 +147,38 @@ internal static class Cli
             backend.StartMonitoring();
             TuiApp.Run(session, routing, IsFake(result) ? null : new HotplugSetup(Paths), backend, Reopen);
         });
+    }
+
+    private static Command BuildMode()
+    {
+        var command = new Command("mode", "Show the Babyface's USB mode (class-compliant or PC mode) and the PC-mode driver, and how to switch.");
+        command.SetAction(result => Run(() =>
+        {
+            if (IsFake(result))
+            {
+                using var fake = OpenBackend(result);
+                Console.WriteLine($"Simulated Babyface: {SettingNames.Label(MixerDevices.ModeOf(fake))}. The real one:");
+            }
+
+            var status = new ModeProbe().Probe();
+            foreach (var line in status.Lines())
+            {
+                Console.WriteLine(line.Text);
+            }
+
+            if (status.NoCardExplanation() is { } why)
+            {
+                Console.WriteLine();
+                Console.WriteLine(why);
+            }
+
+            Console.WriteLine();
+            foreach (var line in status.Instructions())
+            {
+                Console.WriteLine(line);
+            }
+        }));
+        return command;
     }
 
     private static Command BuildCards()
@@ -317,6 +350,16 @@ internal static class Cli
         }
         catch (Exception ex) when (ex is MixerException or DllNotFoundException)
         {
+            // No Babyface card, but the unit may be on the bus in a mode no driver handles here.
+            var noCard = result.GetValue(_cardOption) is null && !IsFake(result) ? new ModeProbe().Probe().NoCardExplanation() : null;
+            if (noCard is not null)
+            {
+                Log.Warning(noCard);
+                Console.WriteLine(noCard);
+                exitCode = quietIfMissing ? 0 : 1;
+                return null;
+            }
+
             if (quietIfMissing && result.GetValue(_cardOption) is null && !IsFake(result)
                 && !AlsaMixerBackend.ListCards().Any(c => c.Name.Contains(AlsaMixerBackend.DefaultCardNamePattern, StringComparison.OrdinalIgnoreCase)))
             {

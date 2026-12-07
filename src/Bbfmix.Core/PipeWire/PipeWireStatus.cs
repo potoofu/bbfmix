@@ -1,15 +1,5 @@
 namespace Bbfmix.Core.PipeWire;
 
-/// <summary>How a status line reads: fine, a problem, or something optional that is missing.</summary>
-public enum StatusLevel
-{
-    Ok,
-    Problem,
-    Optional,
-}
-
-public readonly record struct StatusLine(string Text, StatusLevel Level);
-
 /// <summary>The PipeWire setup in words, for <c>bbfmix pw status</c> and the Setup screen.</summary>
 public static class PipeWireStatus
 {

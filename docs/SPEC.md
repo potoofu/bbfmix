@@ -420,13 +420,18 @@ Steps:
       controls (the USB ID is for the no-driver case below); a fake from the
       recorded controls (`--fake-pc`). In PC mode a single playback channel
       (`pcm-ph3`) stands for its pair.
-- [ ] Without the driver in PC mode: bbfmix finds no card, says the unit is
+- [x] Without the driver in PC mode: bbfmix finds no card, says the unit is
       in PC mode, and shows how to install the driver or switch back.
-- [ ] Setup screen and `bbfmix mode`: the current mode, whether the driver
+      `ModeProbe` reads the USB ID and bound drivers from sysfs, and
+      `modules.dep` and `/sys/module` for the driver; tested on a made-up
+      sysfs tree, not yet with the unit in PC mode and no driver loaded.
+- [x] Setup screen and `bbfmix mode`: the current mode, whether the driver
       is installed and loaded, and the commands to install it (AUR package),
       to switch the unit (hold SELECT + DIM while plugging in USB; the same
       switches back) and to undo both. bbfmix never runs `sudo` or installs
       packages itself. The bbfmix PKGBUILD lists the driver as an optdepend.
+      Done 2026-12-07: `bbfmix mode`, a MODE section on the Setup screen
+      (w shows the steps), the mode in `debug-info`, and the optdepend.
 - [ ] Mixer screen: the PC-mode controls where the mode has them (EQ and low
       cut per channel, width, DIM, mono, meters); hidden in CC mode, not
       dimmed. CLI: `set` and `dump` cover them.

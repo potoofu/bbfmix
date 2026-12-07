@@ -13,6 +13,7 @@ makedepends=('dotnet-sdk>=10.0')
 optdepends=(
   'pipewire: virtual devices (bbfmix pw, the Routing screen)'
   'wireplumber: connects the virtual devices and keeps the default devices'
+  'snd-usb-babyface-pro-dkms: PC mode, the Babyface'"'"'s own USB mode (AUR)'
 )
 # Stripping breaks .NET single-file bundles; the symbols are embedded already.
 options=('!strip' '!debug')

@@ -106,6 +106,7 @@ bbfmix preset apply desktop
 bbfmix pw generate --dry-run        # the PipeWire file and its diff
 bbfmix pw restart                   # restart PipeWire, set the defaults
 bbfmix pw status                    # what of PipeWire is there
+bbfmix mode                         # USB mode (class-compliant or PC mode) and its driver
 ```
 
 `bbfmix --help` and `bbfmix <command> --help` list the rest. `--fake` runs any
@@ -132,6 +133,9 @@ command against a simulated Babyface, which is handy for trying things out.
 - `bbfmix debug-info` prints what is useful for a bug report: versions, the
   device, config, hotplug, PipeWire and the last log lines. It contains your
   device's serial number and your home path; read it before posting.
+- No Babyface found although it is plugged in: `bbfmix mode` shows whether the
+  unit is in RME's PC mode, which needs an extra driver, and how to switch it
+  back (hold SELECT and DIM while plugging in the USB cable).
 - The log is `~/.local/state/bbfmix/bbfmix.log`. Run a command with `-v`, or
   set `BBFMIX_DEBUG=1`, for details.
 - "broken route" means a kernel bug sends that route's changes to the wrong

@@ -41,6 +41,7 @@ internal static class DebugInfoCommand
             Section("Sound cards", () =>
                 [.. AlsaMixerBackend.ListCards().Select(c => $"{c.Index,2}  {c.Id,-16} {c.Name}")]);
 
+            Section("USB mode", () => [.. new ModeProbe().Probe().Lines().Select(l => l.Text)]);
             Section("Babyface", () => Babyface(result));
 
             Section("Config", () =>
