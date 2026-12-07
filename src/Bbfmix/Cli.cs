@@ -370,6 +370,11 @@ internal static class Cli
     public static IMixerBackend? TryOpen(ParseResult result, out int exitCode, bool quietIfMissing = false)
     {
         exitCode = 0;
+        if (quietIfMissing && result.GetValue(_cardOption) is null && !IsFake(result))
+        {
+            WaitForCard(TimeSpan.FromSeconds(10));
+        }
+
         try
         {
             var backend = OpenBackend(result);
@@ -397,8 +402,7 @@ internal static class Cli
                 return null;
             }
 
-            if (quietIfMissing && result.GetValue(_cardOption) is null && !IsFake(result)
-                && !AlsaMixerBackend.ListCards().Any(c => c.Name.Contains(AlsaMixerBackend.DefaultCardNamePattern, StringComparison.OrdinalIgnoreCase)))
+            if (quietIfMissing && result.GetValue(_cardOption) is null && !IsFake(result) && !HasBabyfaceCard())
             {
                 Console.WriteLine("No Babyface Pro connected; nothing to do.");
                 return null;
@@ -407,6 +411,42 @@ internal static class Cli
             Console.Error.WriteLine($"bbfmix: {ex.Message}");
             exitCode = 1;
             return null;
+        }
+    }
+
+    private static bool HasBabyfaceCard() => AlsaMixerBackend.ListCards()
+        .Any(c => c.Name.Contains(AlsaMixerBackend.DefaultCardNamePattern, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// For the hotplug service: a unit starting in PC mode first shows up for a moment in
+    /// class-compliant mode, which starts the service, and its PC-mode card arrives a few seconds
+    /// later while the service still runs (so that arrival starts nothing). Wait for it.
+    /// </summary>
+    private static void WaitForCard(TimeSpan timeout)
+    {
+        try
+        {
+            var deadline = DateTime.UtcNow + timeout;
+            if (HasBabyfaceCard())
+            {
+                return;
+            }
+
+            Log.Info($"No Babyface card yet; waiting up to {timeout.TotalSeconds:0} s for one");
+            while (DateTime.UtcNow < deadline)
+            {
+                Thread.Sleep(250);
+                if (HasBabyfaceCard())
+                {
+                    Log.Info("A Babyface card appeared");
+                    Thread.Sleep(500); // let the driver finish setting up its controls
+                    return;
+                }
+            }
+        }
+        catch (DllNotFoundException)
+        {
+            // No ALSA library: the open below reports it.
         }
     }
 

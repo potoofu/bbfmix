@@ -478,8 +478,11 @@ Steps:
       nothing when the file already matches. The preset step has systemd's
       `-` prefix so a preset that can't be applied doesn't stop it. Seen on
       hardware 2026-12-07: the switch to PC mode ran the service, which
-      moved the file to the `-05` nodes and restarted PipeWire. Still open:
-      suspend, a replug within PC mode, and the switch back.
+      moved the file to the `-05` nodes and restarted PipeWire. A replug in
+      PC mode applied the preset only thanks to an extra reset (the unit
+      flashes up in CC mode first; see hardware.md), so the preset step now
+      waits up to 10 s for the card. Suspend: no udev add, the driver keeps
+      the mix. Still open: the switch back.
 - [x] PipeWire profile: the channel layout in PC mode (the driver's capture
       order is AN1-4, AS1/2, ADAT3-8), so virtual devices map to the right
       channels in both modes. The playback order is checked by ear. The
@@ -508,8 +511,8 @@ Steps:
       regenerated PipeWire file in both modes (with a replug).
       Second session 2026-12-07: hotplug into PC mode with `pw follow`, a
       PC preset, EQ and low cut measured, DIM by ear, capture AN1. Still to
-      do: a replug in PC mode, suspend, the switch back to CC (the
-      PipeWire file must follow back to `-00`), the DIM amount.
+      do: the switch back to CC (the PipeWire file must follow back to
+      `-00`), the DIM amount. Replug and suspend in PC mode done.
 - [x] README: the two modes, what each gives, and how to switch.
       Done 2026-12-07: a "USB modes" section (table of both modes, how to
       switch, what changes for presets, PipeWire, hotplug and a running

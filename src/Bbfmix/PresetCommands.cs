@@ -130,7 +130,7 @@ internal static class PresetCommands
         var active = new Option<bool>("--active") { Description = "Apply the active preset from config.toml (what the hotplug service does)." };
         var resync = new Option<bool>("--resync") { Description = "Also rewrite levels and gains that already match, so the device surely has them (use after plug-in)." };
         var dryRun = new Option<bool>("--dry-run") { Description = "Only show what would change." };
-        var ifPresent = new Option<bool>("--if-present") { Description = "Exit quietly when no Babyface is connected or no preset is active." };
+        var ifPresent = new Option<bool>("--if-present") { Description = "Exit quietly when no Babyface is connected (after waiting up to 10 s for one) or no preset is active." };
         var boost = new Option<bool>("--allow-boost") { Description = "Allow presets with levels above 0 dB." };
         var otherMode = new Option<bool>("--other-mode")
         {

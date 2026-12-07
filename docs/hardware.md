@@ -439,4 +439,17 @@ Only read: nothing was written to the unit in PC mode.
   while `EQ Enable` is on; 0 Hz is off. A band set to frequency 0 was not
   tried.
 - **DIM**: audibly quieter by ear; the amount (20 on load) not measured.
+- **Replug in PC mode**: the unit first enumerates for about 0.3 s as
+  `3fb0` (class-compliant, no card), then about 5 s later as `3fc0`, and
+  the driver binds at once. The `3fb0` add started the service; the `3fc0` card arrived
+  while it was still running, so systemd merged that start and nothing
+  applied the preset. Here the unit then reset by itself (stream errors
+  −71, disconnect, re-enumeration about 10 s after the plug-in), which
+  started the service again and applied `pc-default`. Since then the
+  service's preset step waits up to 10 s for a Babyface card. Whether the
+  extra reset happens on every replug is unknown.
+- **Suspend (S3)**: on resume the USB bus was reset ("reset high-speed USB
+  device"), no new device, so no udev add and the service didn't run. The
+  driver kept the mix (it still matched `pc-default`), and audio came back in
+  stereo.
 
