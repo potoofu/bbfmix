@@ -109,7 +109,10 @@ internal sealed partial class MixerView
     private int DrawScreenTabs(int x)
     {
         _screenTabHits.Clear();
-        foreach (var (screen, label) in new[] { (Screen.Mixer, "Mixer"), (Screen.Routing, "Routing"), (Screen.Setup, "Setup") })
+        (Screen, string)[] screens = HasDsp
+            ? [(Screen.Mixer, "Mixer"), (Screen.Routing, "Routing"), (Screen.Setup, "Setup"), (Screen.Dsp, "DSP")]
+            : [(Screen.Mixer, "Mixer"), (Screen.Routing, "Routing"), (Screen.Setup, "Setup")];
+        foreach (var (screen, label) in screens)
         {
             var current = screen == _screen;
             SetAttribute(current ? Inverse : Normal);
@@ -133,6 +136,10 @@ internal sealed partial class MixerView
             case Screen.Setup:
                 ShowSetup();
                 break;
+            case Screen.Dsp:
+                _session.ClearMessage();
+                _screen = Screen.Dsp;
+                break;
             default:
                 _screen = Screen.Mixer;
                 break;
@@ -143,11 +150,14 @@ internal sealed partial class MixerView
     {
         var status = DrawInputStatus(width);
         SetAttribute(Fg(Color.Gray));
-        AddStr(1, 1, Fit(_screen == Screen.Routing
-            ? "Virtual PipeWire devices: what apps see, and which Babyface channels they use."
-            : "What runs outside bbfmix: the hotplug service, the udev rule and PipeWire.", width - 2 - status));
+        AddStr(1, 1, Fit(_screen switch
+        {
+            Screen.Routing => "Virtual PipeWire devices: what apps see, and which Babyface channels they use.",
+            Screen.Dsp => $"Settings of {SettingNames.Label(_session.Model.Mode)}: EQ and low cut of the analog inputs, width, DIM, loopback.",
+            _ => "What runs outside bbfmix: the hotplug service, the udev rule and PipeWire.",
+        }, width - 2 - status));
         SetAttribute(Fg(Color.DarkGray));
-        AddStr(0, 2, Line($"─ {(_screen == Screen.Routing ? "Routing" : "Setup")} ", width));
+        AddStr(0, 2, Line($"─ {_screen switch { Screen.Routing => "Routing", Screen.Dsp => "DSP", _ => "Setup" }} ", width));
     }
 
     // Routing screen

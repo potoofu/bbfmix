@@ -36,6 +36,9 @@ internal sealed partial class MixerView : View
         Mixer,
         Routing,
         Setup,
+
+        /// <summary>The mode's own settings (PC mode only).</summary>
+        Dsp,
     }
 
     // Columns of a row, left to right. The bar takes what is left.
@@ -136,6 +139,10 @@ internal sealed partial class MixerView : View
             case Screen.Setup:
                 DrawScreenHeading(width);
                 DrawSetup(width, height);
+                break;
+            case Screen.Dsp:
+                DrawScreenHeading(width);
+                DrawDsp(width, height);
                 break;
             default:
                 DrawTabs(width);
@@ -667,8 +674,9 @@ internal sealed partial class MixerView : View
         "v  a  e         48V, PAD (mics), sensitivity (lines)",
         "h  H            hide a channel from the add list / show hidden channels",
         "p               presets: apply, save",
-        "M  R  S         screens: Mixer, Routing (virtual PipeWire",
-        "                devices), Setup (hotplug); or click them",
+        "M  R  S  D      screens: Mixer, Routing (virtual PipeWire",
+        "                devices), Setup (hotplug), DSP (PC mode: EQ,",
+        "                width, DIM …); or click them",
         "q  Ctrl+C       quit",
         "",
         "Mouse: click a tab, click or scroll on a bar or the pan.",
@@ -694,9 +702,9 @@ internal sealed partial class MixerView : View
                 return true;
             }
 
-            if (_mode == Mode.Mixer && Char(key) is 'M' or 'R' or 'S')
+            if (_mode == Mode.Mixer && (Char(key) is 'M' or 'R' or 'S' || (Char(key) == 'D' && HasDsp)))
             {
-                SwitchScreen(Char(key) switch { 'R' => Screen.Routing, 'S' => Screen.Setup, _ => Screen.Mixer });
+                SwitchScreen(Char(key) switch { 'R' => Screen.Routing, 'S' => Screen.Setup, 'D' => Screen.Dsp, _ => Screen.Mixer });
                 return true;
             }
 
@@ -706,6 +714,7 @@ internal sealed partial class MixerView : View
                 {
                     Screen.Routing => RoutingKey(key),
                     Screen.Setup => SetupKey(key),
+                    Screen.Dsp => DspKey(key),
                     _ => MixerKey(key),
                 },
                 Mode.EditDevice => EditDeviceKey(key),

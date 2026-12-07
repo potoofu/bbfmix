@@ -867,6 +867,16 @@ public sealed class MixerSession : IDisposable
     /// <summary>Shows a message in the mixer's status line, as the session's own messages are.</summary>
     public void Notice(string message) => Say(message);
 
+    /// <summary>Sets one of the mode's own settings (PC mode's EQ, width, DIM …) and says what it now is.</summary>
+    public void SetSetting(DeviceSetting setting, long raw)
+    {
+        if (Try(() => Model.SetSetting(setting, raw)))
+        {
+            Say($"{setting.Group}, {setting.Label}: {setting.Format(raw)}" +
+                (setting.Unverified ? " (what this value means is the driver's, not checked on the unit yet)" : ""));
+        }
+    }
+
     private void Say(string message)
     {
         Log.Debug("mixer: " + message);

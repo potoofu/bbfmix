@@ -133,7 +133,7 @@ public sealed class ProSettingsTests
         other.Apply(read, resync: false);
         Assert.Equal(35, other.GetSetting(Get("an1-eq1-gain")));
         Assert.Equal(0, other.GetSetting(Get("mono")));
-        Assert.Empty(other.Diff(read).Where(c => c.Control.Contains("EQ", StringComparison.Ordinal) || c.Control.Contains("Switch", StringComparison.Ordinal)));
+        Assert.DoesNotContain(other.Diff(read), c => c.Control.Contains("EQ", StringComparison.Ordinal) || c.Control.Contains("Switch", StringComparison.Ordinal));
     }
 
     [Fact]

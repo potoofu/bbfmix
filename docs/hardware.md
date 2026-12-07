@@ -364,6 +364,12 @@ Only read: nothing was written to the unit in PC mode.
   PH3/4 by default), `Cue` (Off or a pair), `Host FX Switch`, `EQ for Record
   Switch`, `Meter Post FX Switch`, `FX Send Volume`, `AN 1>2 Switch`,
   `AN1/2 Link Switch`, `MS Processor Switch`.
+- **No meter controls**, although the driver's documentation lists meters.
+- **Units, from the ranges, unverified:** EQ gain −240 to 240 read as
+  tenths of a dB (±24 dB); Q 5 to 1000 as hundredths (0.05 to 10, 100 =
+  1.0 on load); frequencies as Hz (0 on load: what 0 does is unknown);
+  `Dim Level` 0 to 65 as dB of attenuation; `Width` as percent (100 =
+  full stereo).
 - **Front panel, read-only:** `Front Panel Button` (0 to 6), `Wheel`, `In`,
   `Out`, `Mix`, `Dim`, `DIM Button Press Count`; `Front Panel Selection`
   (3, read-write) tells the driver what the LEDs show.

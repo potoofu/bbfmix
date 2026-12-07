@@ -433,9 +433,23 @@ Steps:
       packages itself. The bbfmix PKGBUILD lists the driver as an optdepend.
       Done 2026-12-07: `bbfmix mode`, a MODE section on the Setup screen
       (w shows the steps), the mode in `debug-info`, and the optdepend.
-- [ ] Mixer screen: the PC-mode controls where the mode has them (EQ and low
+- [x] Mixer screen: the PC-mode controls where the mode has them (EQ and low
       cut per channel, width, DIM, mono, meters); hidden in CC mode, not
       dimmed. CLI: `set` and `dump` cover them.
+      Done 2026-12-07 (on the fake; not tried on hardware): a generic
+      `DeviceSetting` (key, range, units, driver default) per mode;
+      `ProSettings` lists PC mode's, checked against the recorded control
+      table: per analog input trim, phase, EQ on/off, three bands (type,
+      frequency, gain, Q), low cut and slope; width of the stereo sources;
+      loopback per output pair; DIM, DIM amount, mono, Main Out, cue, AN1/2
+      link, M/S, AN 1>2, EQ for record. A DSP screen (D, only in PC mode),
+      `bbfmix settings`, `bbfmix set <key> <value>`, and `dump` (those away
+      from the default). PC presets save them in `[settings]`; unlisted
+      ones go back to the driver's default. Left out: meters (the driver
+      0.2.8 has no meter controls), the FX bus (no reverb or echo controls),
+      Stereo Split, Varispeed and the front panel. The units of EQ
+      frequency, gain and Q, low cut and DIM amount are read from the
+      ranges, not checked by ear (marked * in bbfmix).
 - [x] Presets: a preset records the mode it was saved in. Applying one from
       the other mode applies what both modes share and lists what it skips.
       Seen on hardware: a CC preset with single playback channels would mute

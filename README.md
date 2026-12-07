@@ -10,6 +10,9 @@ like a small TotalMix in the terminal:
 
 - **Mixer:** routes, levels, pan, mute and solo per output pair; input gain,
   48V, PAD and line sensitivity. Keyboard and mouse.
+- **PC mode:** EQ and low cut of the four analog inputs, trim, phase, width
+  of the stereo sources, DIM, mono, Main Out, cue and loopback, on a DSP
+  screen and with `bbfmix set`. The driver has no meters.
 - **Presets:** save the whole mixer, apply it again, see what differs.
 - **Hotplug:** the active preset is applied when the Babyface is plugged in and
   at login, because the device forgets the mixer when it loses power. Each USB
@@ -103,6 +106,8 @@ Everything the TUI does also works from scripts:
 bbfmix dump                         # the whole mixer
 bbfmix set phones in4 -12 --pan l30 # route Line 4 to the phones
 bbfmix set mic1 48v on
+bbfmix settings                     # PC mode: EQ, low cut, trim, width, DIM, mono, loopback
+bbfmix set an1-eq1-gain +3          # PC mode: one of those
 bbfmix preset save desktop
 bbfmix preset apply desktop
 bbfmix pw generate --dry-run        # the PipeWire file and its diff
