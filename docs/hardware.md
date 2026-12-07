@@ -306,3 +306,40 @@ on 2026-12-05). From its own documentation, **not tried here**:
   as of 2026-12-06.
 - TuxMix's notes describe the same CC-mode kernel bug as above (odd values
   move a route's address), found independently.
+
+### PC-mode controls (driver source, unverified)
+
+Read from `tools/kernel/babyfacepro-ctl.c` of the driver at v0.2.8
+(2026-12-07). Nothing here has been seen on the device yet; the exact list
+(names, types, ranges, enum items) is to come from `amixer -c <n> contents`
+once the unit is in PC mode, and the driver may rename controls before
+mainline.
+
+- **Sources:** 14, in this order: AN1, AN2, AN3, AN4 (mono), then AS1/2,
+  ADAT3/4, ADAT5/6, ADAT7/8 and PB1 to PB6 (stereo pairs; PB*n* is playback
+  channels 2*n*−1/2*n*). CC mode has 12 mono inputs and 12 mono playback
+  channels instead, so a CC route such as "PCM AN2 → PH3" has no exact
+  PC-mode counterpart: playback comes in pairs.
+- **Outputs:** 6 pairs, AN1/2, PH3/4, AS1/2, ADAT3/4, ADAT5/6, ADAT7/8.
+- **Crosspoints:** one control per source and output pair, 84 in all, named
+  by the source (`AN1 Playback Volume`, `PB1 Playback Volume`, …) with
+  `index = output pair × 14 + source`. Each has 2 values (left and right).
+  Integer, 0 = off, maximum per source (mono and stereo sources have
+  different tops; the driver equates 0x16a0 on the mono scale with 0x2000
+  on the stereo one), TLV linear from mute to +6 dB at the top.
+- **Output masters and mutes:** one each per output pair, named by the pair.
+- **Per input:** `Phantom Power Mic 1` and `Pad Mic 1` (index per mic),
+  `Mic 1 Capture Volume` (gain, index per preamp), `Instrument Ref Level`
+  (enum), `Phase Switch`, `Trim Volume`, `Stereo Split Switch`, `Width`,
+  `FX Send`; per output pair `FX Return` and `Loopback Switch`.
+- **Global:** `Sample Clock Source`, `Optical Out Format`, `Varispeed Pitch`,
+  `AN 1>2 Switch`, `AN1/2 Link Switch`, `MS Processor Switch`, `Dim Switch`,
+  `Dim Level`, `Main Mono Switch`, `Main Out` (which pair is Main), `Cue`,
+  `Host FX Switch`, `EQ for Record Switch`, `Meter Post FX Switch`,
+  `FX Send Volume`, `EQ` (the EQ and low-cut parameters).
+- **Front panel, read-only:** `Front Panel Button`, `Wheel`, `In`, `Out`,
+  `Mix`, `Dim`, `Selection` (per pair) and `DIM Button Press Count`.
+- **On load the driver sets levels of its own:** the analog output masters
+  at −20 dB, the digital ones at 0 dB, so the first switch to PC mode
+  changes what the user hears. Back up first, and don't expect CC-mode
+  levels to carry over.
