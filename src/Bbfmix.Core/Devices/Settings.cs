@@ -14,6 +14,9 @@ public enum LineSensitivity
 {
     Minus10dBV = 0,
     Plus4dBu = 1,
+
+    /// <summary>PC mode only: the driver's third reference level.</summary>
+    Boost = 2,
 }
 
 public enum ClockSource
@@ -41,6 +44,7 @@ public static class SettingNames
     public static string Label(LineSensitivity value) => value switch
     {
         LineSensitivity.Plus4dBu => "+4dBu",
+        LineSensitivity.Boost => "Boost",
         _ => "-10dBV",
     };
 

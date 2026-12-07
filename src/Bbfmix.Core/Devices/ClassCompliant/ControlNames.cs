@@ -25,9 +25,10 @@ public static class ControlNames
     public static IReadOnlyList<string> SensitivityItems { get; } = ["-10dBV", "+4dBu"];
 
     /// <summary>Route from a source into one output: <c>Line-IN4-PH3 Playback Volume</c>, <c>PCM-AN2-PH3 Playback Volume</c>.</summary>
-    public static string Route(Source source, Output output) => source.Kind switch
+    public static string Route(Source source, Output output) => (source.IsStereo, source.Kind) switch
     {
-        SourceKind.Input => $"{InputPrefix(source.AsInput)}-{Channels.Name(source.AsInput)}-{Channels.Name(output)} Playback Volume",
+        (true, _) => throw new MixerException($"{source.Label} is a stereo source, which only PC mode has"),
+        (_, SourceKind.Input) => $"{InputPrefix(source.AsInput)}-{Channels.Name(source.AsInput)}-{Channels.Name(output)} Playback Volume",
         _ => $"PCM-{Channels.Name(source.AsPlayback)}-{Channels.Name(output)} Playback Volume",
     };
 

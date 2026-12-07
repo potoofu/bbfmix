@@ -40,7 +40,7 @@ internal sealed partial class MixerView : View
 
     // Columns of a row, left to right. The bar takes what is left.
     private const int MarkerWidth = 2;
-    private const int NameWidth = 11;
+    private const int NameWidth = 12; // "PCM ADAT3/4" fits
     private const int KeyWidth = 12; // "an1 48V PAD" fits
     private const int FlagWidth = 3;
     private const int LevelWidth = 10;

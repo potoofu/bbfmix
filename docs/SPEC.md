@@ -403,7 +403,7 @@ Steps:
       documentation and, once the user has switched modes, from the device;
       a fixture like `babyface-controls.txt` for tests. Note the driver
       version: names may change before mainline. Done 2026-12-07 with the
-      driver 0.2.8: 240 controls in `Fixtures/babyface-pc-controls.txt`,
+      driver 0.2.8: 240 controls in `Devices/Pro/pc-mode-controls.txt`,
       notes in hardware.md. Controls are identified by name and index.
 - [ ] Device layer: detect the mode from the USB ID and the card's
       controls. A second model next to the class-compliant one for the driver's
@@ -411,10 +411,15 @@ Steps:
       0 dB at 0x16a0 for mono sources), behind a common interface for what
       both modes share (routes, output levels, gains, 48V, PAD). A fake
       backend for PC mode, so the tests don't need the device.
-      Progress: controls by name and index (`ControlId`); `IMixerDevice`
-      with class-compliant mode behind it in `Devices/ClassCompliant`, and
-      an architecture test for the boundary. Still to do: the PC-mode
-      device and its fake, detection and opening.
+      Done 2026-12-07, not yet tried on hardware: controls by name and
+      index (`ControlId`); `IMixerDevice` with class-compliant mode in
+      `Devices/ClassCompliant` and PC mode in `Devices/Pro` (`ProDevice`:
+      mono AN1-4, stereo pairs for the rest, mixed with a balance; 0 dB at
+      0x16a0 mono and 0x2000 stereo; masters per pair); an architecture test
+      for the boundary; `MixerDevices` tells the mode from the card's
+      controls (the USB ID is for the no-driver case below); a fake from the
+      recorded controls (`--fake-pc`). In PC mode a single playback channel
+      (`pcm-ph3`) stands for its pair.
 - [ ] Without the driver in PC mode: bbfmix finds no card, says the unit is
       in PC mode, and shows how to install the driver or switch back.
 - [ ] Setup screen and `bbfmix mode`: the current mode, whether the driver

@@ -18,7 +18,8 @@ public sealed class ClassCompliantDevice(IMixerBackend backend) : IMixerDevice
 
     public IReadOnlyList<Source> Sources => Channels.AllSources;
 
-    public bool TryParseSource(string text, out Source source) => Channels.TryParseSource(text, out source);
+    // Only mono sources: class-compliant mode routes every channel on its own.
+    public bool TryParseSource(string text, out Source source) => Channels.TryParseSource(text, out source) && !source.IsStereo;
 
     /// <summary>Controls the model expects but the card doesn't have (empty for a real Babyface Pro).</summary>
     public IReadOnlyList<string> MissingControls() =>
@@ -133,7 +134,11 @@ public sealed class ClassCompliantDevice(IMixerBackend backend) : IMixerDevice
         (LineSensitivity)Backend.Read(ControlNames.Sensitivity(input) ?? throw NoSetting(input, "sensitivity"));
 
     public void SetSensitivity(Input input, LineSensitivity value) =>
-        Backend.Write(ControlNames.Sensitivity(input) ?? throw NoSetting(input, "sensitivity"), (long)value);
+        Backend.Write(ControlNames.Sensitivity(input) ?? throw NoSetting(input, "sensitivity"), value switch
+        {
+            LineSensitivity.Boost => throw new MixerException("Boost exists only in PC mode"),
+            _ => (long)value,
+        });
 
     // Device settings
 

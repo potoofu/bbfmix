@@ -30,25 +30,53 @@ public enum SourceKind
     Playback,
 }
 
-/// <summary>Something that can be mixed into an output: a hardware input or a playback channel.</summary>
-public readonly record struct Source(SourceKind Kind, int Index)
+/// <summary>
+/// Something that can be mixed into an output: a hardware input or a playback channel, or in PC
+/// mode a stereo pair of them (<see cref="IsStereo"/>; <see cref="Index"/> is then the left one).
+/// </summary>
+public readonly record struct Source(SourceKind Kind, int Index, bool IsStereo = false)
 {
     public static Source FromInput(Input input) => new(SourceKind.Input, (int)input);
 
     public static Source FromPlayback(Output playback) => new(SourceKind.Playback, (int)playback);
 
+    /// <summary>The stereo pair of inputs starting at <paramref name="left"/>: AS1/2, ADAT3/4 …</summary>
+    public static Source StereoInput(Input left) => new(SourceKind.Input, (int)left, IsStereo: true);
+
+    /// <summary>The stereo pair of playback channels starting at <paramref name="left"/>: PCM AN1/2, PH3/4 …</summary>
+    public static Source StereoPlayback(Output left) => new(SourceKind.Playback, (int)left, IsStereo: true);
+
+    /// <summary>The mono channels this source is made of: itself, or the left and right of a pair.</summary>
+    public IReadOnlyList<Source> MonoChannels => IsStereo
+        ? [new Source(Kind, Index), new Source(Kind, Index + 1)]
+        : [this];
+
+    /// <summary>True when <paramref name="channel"/> (a mono source) is this source or one side of it.</summary>
+    public bool Contains(Source channel) => MonoChannels.Contains(channel);
+
     public Input AsInput => Kind == SourceKind.Input ? (Input)Index : throw new InvalidOperationException("Not an input");
 
     public Output AsPlayback => Kind == SourceKind.Playback ? (Output)Index : throw new InvalidOperationException("Not a playback channel");
 
-    /// <summary>Short name as used on the command line: <c>in4</c>, <c>pcm-ph3</c>.</summary>
-    public string Key => Kind == SourceKind.Input
-        ? Channels.Key((Input)Index)
-        : "pcm-" + Channels.Key((Output)Index);
+    /// <summary>Short name as used on the command line: <c>in4</c>, <c>pcm-ph3</c>, and for pairs <c>as12</c>, <c>pcm-ph34</c>.</summary>
+    public string Key => (Kind, IsStereo) switch
+    {
+        (SourceKind.Input, false) => Channels.Key((Input)Index),
+        (SourceKind.Input, true) => Channels.Key((Input)Index) + Number(Channels.Name((Input)(Index + 1))),
+        (_, false) => "pcm-" + Channels.Key((Output)Index),
+        _ => "pcm-" + Channels.Key((Output)Index) + Number(Channels.Name((Output)(Index + 1))),
+    };
 
-    public string Label => Kind == SourceKind.Input
-        ? Channels.Label((Input)Index)
-        : "PCM " + Channels.Name((Output)Index);
+    public string Label => (Kind, IsStereo) switch
+    {
+        (SourceKind.Input, false) => Channels.Label((Input)Index),
+        (SourceKind.Input, true) when (Input)Index == Input.AS1 => "S/PDIF",
+        (SourceKind.Input, true) => Channels.Label((Input)Index) + "/" + Number(Channels.Name((Input)(Index + 1))),
+        (_, false) => "PCM " + Channels.Name((Output)Index),
+        _ => "PCM " + Channels.Name((Output)Index) + "/" + Number(Channels.Name((Output)(Index + 1))),
+    };
+
+    private static string Number(string name) => new([.. name.SkipWhile(char.IsAsciiLetter)]);
 
     public override string ToString() => Key;
 }
@@ -87,8 +115,16 @@ public static class Channels
 
     public static IReadOnlyList<OutputPair> AllPairs { get; } = Enum.GetValues<OutputPair>();
 
+    /// <summary>The mono sources: every input and playback channel (class-compliant mode's sources).</summary>
     public static IReadOnlyList<Source> AllSources { get; } =
         [.. AllInputs.Select(Source.FromInput), .. AllOutputs.Select(Source.FromPlayback)];
+
+    /// <summary>The stereo pairs a source can be in PC mode: AS1/2, ADAT3/4 … and every playback pair.</summary>
+    public static IReadOnlyList<Source> AllStereoSources { get; } =
+    [
+        .. new[] { Input.AS1, Input.ADAT3, Input.ADAT5, Input.ADAT7 }.Select(Source.StereoInput),
+        .. AllPairs.Select(pair => Source.StereoPlayback(Outputs(pair).Left)),
+    ];
 
     /// <summary>Kernel name: AN1, IN3, ADAT5 …</summary>
     public static string Name(Input input) => input.ToString();
@@ -199,9 +235,22 @@ public static class Channels
         return false;
     }
 
-    /// <summary>Parses a source: an input (<c>in4</c>, <c>mic1</c>) or a playback channel (<c>pcm-ph3</c>, <c>pcm:an1</c>).</summary>
+    /// <summary>
+    /// Parses a source: an input (<c>in4</c>, <c>mic1</c>), a playback channel (<c>pcm-ph3</c>,
+    /// <c>pcm:an1</c>), or a stereo pair of them (<c>as12</c>, <c>adat3/4</c>, <c>pcm-ph34</c>).
+    /// </summary>
     public static bool TryParseSource(string text, out Source source)
     {
+        var compact = text.Replace("/", "", StringComparison.Ordinal).Replace("pcm:", "pcm-", StringComparison.OrdinalIgnoreCase);
+        foreach (var stereo in AllStereoSources)
+        {
+            if (string.Equals(stereo.Key, compact, StringComparison.OrdinalIgnoreCase))
+            {
+                source = stereo;
+                return true;
+            }
+        }
+
         foreach (var prefix in new[] { "pcm-", "pcm:" })
         {
             if (text.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))

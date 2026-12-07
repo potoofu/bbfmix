@@ -239,7 +239,7 @@ internal static class PresetCommands
         foreach (var change in audible)
         {
             var note = change.IsBroken ? "   (can't be changed until replug)" : "";
-            Console.WriteLine($"  {change.Control}: {model.Describe(change.Control, change.Current, brief: true)} → {model.Describe(change.Control, change.Target, brief: true)}{note}");
+            Console.WriteLine($"  {change.Control}: {change.CurrentText} → {change.TargetText}{note}");
         }
 
         Console.WriteLine(audible.Count == 0

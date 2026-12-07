@@ -14,6 +14,12 @@ public abstract record SetRequest
 
     public abstract void Apply(IMixerDevice model, PanLaw law);
 
+    /// <summary>
+    /// The request as this device understands it: in PC mode a playback channel is mixed as its
+    /// pair (pcm-ph3 sets PCM PH3/4). Throws when the device has no such source.
+    /// </summary>
+    public virtual SetRequest For(IMixerDevice device) => this;
+
     /// <summary>What will be changed, in words, for the confirmation line.</summary>
     public abstract string Describe(PanLaw law);
 
@@ -22,13 +28,14 @@ public abstract record SetRequest
         bbfmix set <output> level <level>                    output level (Main-Out)
         bbfmix set <input> gain <dB>                         mic 0..65 dB, line 0..9 dB
         bbfmix set <input> 48v|pad on|off                    mic inputs
-        bbfmix set <input> sens -10dbv|+4dbu                 line inputs IN3/IN4
+        bbfmix set <input> sens -10dbv|+4dbu|boost           line inputs IN3/IN4 (boost: PC mode)
         bbfmix set clock autosync|internal
         bbfmix set spdif-optical|spdif-pro|spdif-emphasis on|off
 
         outputs: main, phones, spdif, adat34, adat56, adat78 (pairs) or an1, ph3, as1, adat3 … (single)
         sources: inputs an1/mic1, an2/mic2, in3/line3, in4/line4, as1, as2, adat3 …
                  playback channels pcm-an1, pcm-ph3, pcm-as1 …
+                 PC mode: an1 … in4, and the pairs as12, adat34 …, pcm-an12, pcm-ph34 …
         levels:  -12, -12db, +3, 0, off
         pan:     -100..100, c, l50, r100 (pairs only; default centre)
         """;
@@ -198,7 +205,8 @@ public abstract record SetRequest
                 {
                     "-10dbv" or "-10" => new SensitivitySet(input, LineSensitivity.Minus10dBV),
                     "+4dbu" or "4dbu" or "+4" or "4" => new SensitivitySet(input, LineSensitivity.Plus4dBu),
-                    _ => Fail($"Sensitivity must be -10dbv or +4dbu, not \"{value}\".", out error),
+                    "boost" => new SensitivitySet(input, LineSensitivity.Boost),
+                    _ => Fail($"Sensitivity must be -10dbv, +4dbu or (PC mode) boost, not \"{value}\".", out error),
                 };
         }
     }
@@ -229,6 +237,11 @@ public abstract record SetRequest
 public sealed record RouteSet(Source Source, OutputTarget Target, double LevelDb, double? Pan) : SetRequest
 {
     public override bool IsBoost => LevelDb > 0;
+
+    public override SetRequest For(IMixerDevice device) => device.TryParseSource(Source.Key, out var source)
+        ? this with { Source = source }
+        : throw new MixerException($"In {SettingNames.Label(device.Mode)} there is no source {Source.Key} ({Source.Label}). " +
+            $"Sources: {string.Join(", ", device.Sources.Select(s => s.Key))}.");
 
     public override void Apply(IMixerDevice model, PanLaw law)
     {

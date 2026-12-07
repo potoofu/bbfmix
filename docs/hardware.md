@@ -323,7 +323,7 @@ Only read: nothing was written to the unit in PC mode.
   bbfmix's udev rule only matches `3fb0`, so nothing ran in PC mode.
 - **240 controls** (the driver's docs say 124: out of date). The full list,
   with ranges, choice lists, dB scales and the values on load, is
-  `tests/Bbfmix.Core.Tests/Fixtures/babyface-pc-controls.txt`.
+  `src/Bbfmix.Core/Devices/Pro/pc-mode-controls.txt`.
 - **Names are not unique: a control is its name and index.** The matrix and
   the output masters are all "… Playback Volume", and per-source controls
   keep the source's number as index (`AN2 Phase Switch` is index 1).
@@ -362,8 +362,9 @@ Only read: nothing was written to the unit in PC mode.
   `Out`, `Mix`, `Dim`, `DIM Button Press Count`; `Front Panel Selection`
   (3, read-write) tells the driver what the LEDs show.
 - **On load the driver set:** AN1/2 and PH3/4 masters at −20 dB (141), the
-  digital ones at 0 dB, PB1 into the outputs at 0 dB, 48V on Mic 1 (as it
-  was), Main Out PH3/4. So switching to PC mode changes what the user hears.
+  digital ones at 0 dB, every playback pair (PB1 to PB6) into every output
+  pair at 0 dB (8192, 8192; read back from the driver, not checked by ear),
+  48V on Mic 1 (as it was), Main Out PH3/4. So switching to PC mode changes what the user hears.
 - **PipeWire:** the card came up with the "stereo-fallback" profile;
   "Pro Audio" gives 14 channels each way (AUX0 to AUX13). Channels 1 to 12
   are in CC mode's order (in: AN1, AN2, IN3, IN4, AS1, AS2, ADAT3 to 8; out:

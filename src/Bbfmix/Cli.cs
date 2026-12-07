@@ -28,6 +28,12 @@ internal static class Cli
         Recursive = true,
     };
 
+    private static readonly Option<bool> _fakePcOption = new("--fake-pc")
+    {
+        Description = "Like --fake, with a simulated Babyface in PC mode (driver snd-usb-babyface-pro). It starts afresh on every run.",
+        Recursive = true,
+    };
+
     private static readonly Option<string?> _panLawOption = new("--pan-law")
     {
         Description = "How pan spreads a source over a stereo pair: constant-power (-3 dB at centre) or balance (0 dB at centre). Default: from config.toml, else constant-power.",
@@ -67,6 +73,7 @@ internal static class Cli
         var root = new RootCommand("Mixer and routing tool for the RME Babyface Pro (FS) on Linux.");
         root.Options.Add(_cardOption);
         root.Options.Add(_fakeOption);
+        root.Options.Add(_fakePcOption);
         root.Options.Add(_panLawOption);
         root.Options.Add(_verboseOption);
         var boost = new Option<bool>("--allow-boost") { Description = "Let the mixer set levels above 0 dB (up to +6 dB)." };
@@ -104,13 +111,17 @@ internal static class Cli
         // The mixer keeps running when the Babyface is unplugged, and carries on with the same
         // sessions when it comes back (see ReconnectingBackend).
         using var backend = new ReconnectingBackend(opened);
+        var mode = MixerDevices.ModeOf(opened);
         IMixerBackend Reopen()
         {
             var fresh = OpenBackend(result);
-            if (MixerDevices.For(fresh).MissingControls().Count > 0)
+            var device = MixerDevices.For(fresh);
+            if (device.MissingControls().Count > 0 || device.Mode != mode)
             {
                 fresh.Dispose();
-                throw new MixerException("The card that came back is not a Babyface Pro.");
+                throw new MixerException(device.Mode != mode
+                    ? $"The Babyface came back in {SettingNames.Label(device.Mode)}. Quit and start bbfmix again."
+                    : "The card that came back is not a Babyface Pro.");
             }
 
             return fresh;
@@ -196,8 +207,8 @@ internal static class Cli
         var command = new Command("set", "Change a route, level or input setting.\n\n" + SetRequest.Usage) { words, pan, boost };
         command.SetAction(result => Run(result, model =>
         {
-            var request = SetRequest.Parse(result.GetRequiredValue(words), result.GetValue(pan), out var error)
-                ?? throw new UsageException(error!);
+            var request = (SetRequest.Parse(result.GetRequiredValue(words), result.GetValue(pan), out var error)
+                ?? throw new UsageException(error!)).For(model);
             var law = PanLawOf(result);
             if (request.IsBoost && !result.GetValue(boost))
             {
@@ -274,15 +285,16 @@ internal static class Cli
         return option is null ? LoadConfig().PanLaw : BbfmixConfig.ParsePanLaw(option)!.Value;
     }
 
-    public static bool IsFake(ParseResult result) => result.GetValue(_fakeOption);
+    public static bool IsFake(ParseResult result) => result.GetValue(_fakeOption) || result.GetValue(_fakePcOption);
 
     public static string SyncFileFor(IMixerBackend backend) => MixerDevices.IsFake(backend) ? Paths.FakeSyncFile : Paths.SyncFile;
 
     public static SyncStatus SyncStatusOf(IMixerBackend backend) =>
         SyncStatus.Of(SyncMarker.Load(SyncFileFor(backend)), backend.CardId, backend.Instance);
 
-    public static IMixerBackend OpenBackend(ParseResult result) => result.GetValue(_fakeOption)
-        ? MixerDevices.CreateFake(Paths.FakeMixerFile)
+    public static IMixerBackend OpenBackend(ParseResult result) =>
+        result.GetValue(_fakePcOption) ? MixerDevices.CreateFake(DeviceMode.Pro)
+        : result.GetValue(_fakeOption) ? MixerDevices.CreateFake(DeviceMode.ClassCompliant, Paths.FakeMixerFile)
         : AlsaMixerBackend.Open(result.GetValue(_cardOption));
 
     public static IMixerBackend? TryOpen(ParseResult result, out int exitCode, bool quietIfMissing = false)
@@ -305,7 +317,7 @@ internal static class Cli
         }
         catch (Exception ex) when (ex is MixerException or DllNotFoundException)
         {
-            if (quietIfMissing && result.GetValue(_cardOption) is null && !result.GetValue(_fakeOption)
+            if (quietIfMissing && result.GetValue(_cardOption) is null && !IsFake(result)
                 && !AlsaMixerBackend.ListCards().Any(c => c.Name.Contains(AlsaMixerBackend.DefaultCardNamePattern, StringComparison.OrdinalIgnoreCase)))
             {
                 Console.WriteLine("No Babyface Pro connected; nothing to do.");

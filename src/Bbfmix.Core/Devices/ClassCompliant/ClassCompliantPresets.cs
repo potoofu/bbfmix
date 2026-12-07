@@ -74,7 +74,11 @@ public static class ClassCompliantPresets
 
             if (current != target)
             {
-                changes.Add(new ControlChange(control, current, target, IsAudible(control, current, target), broken));
+                changes.Add(new ControlChange(control, current, target, IsAudible(control, current, target), broken)
+                {
+                    CurrentText = model.Describe(control, current, brief: true),
+                    TargetText = model.Describe(control, target, brief: true),
+                });
             }
         }
 

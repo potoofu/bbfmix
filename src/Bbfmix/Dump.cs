@@ -52,13 +52,17 @@ internal static class Dump
             Console.WriteLine($"  {Channels.Label(pair),-14} {OutputLevel(model, left),9} / {OutputLevel(model, right)}");
         }
 
-        Console.WriteLine("  (unknown = not set since the Babyface was plugged in; the device keeps its own level)");
+        if (Channels.AllOutputs.Any(model.IsOutputLevelUnknown))
+        {
+            Console.WriteLine("  (unknown = not set since the Babyface was plugged in; the device keeps its own level)");
+        }
 
         Console.WriteLine();
         var lawName = law == PanLaw.ConstantPower ? "constant power" : "balance";
         Console.WriteLine(all
             ? $"Mixes (pan law: {lawName})"
             : $"Mixes (pan law: {lawName}; routes below {Levels.SilentBelowDb} dB hidden, --all shows them)");
+        var width = Math.Max(10, model.Sources.Max(s => s.Label.Length) + 1);
         foreach (var pair in Channels.AllPairs)
         {
             var rows = model.Sources
@@ -75,7 +79,7 @@ internal static class Dump
             foreach (var (source, mix) in rows)
             {
                 var pan = double.IsNegativeInfinity(mix.LevelDb) ? "" : Levels.FormatPan(mix.Pan);
-                Console.WriteLine($"    {source.Label,-10} {source.Key,-10} {Levels.FormatDb(mix.LevelDb),9}  {pan}");
+                Console.WriteLine($"    {source.Label.PadRight(width)} {source.Key,-10} {Levels.FormatDb(mix.LevelDb),9}  {pan}");
             }
         }
     }

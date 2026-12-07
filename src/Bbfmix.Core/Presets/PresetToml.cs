@@ -60,7 +60,12 @@ public static class PresetToml
             }
             else
             {
-                text.AppendLine($"sens = {TomlText.Quote(settings.Sensitivity == LineSensitivity.Plus4dBu ? "+4dbu" : "-10dbv")}");
+                text.AppendLine($"sens = {TomlText.Quote(settings.Sensitivity switch
+                {
+                    LineSensitivity.Plus4dBu => "+4dbu",
+                    LineSensitivity.Boost => "boost",
+                    _ => "-10dbv",
+                })}");
             }
         }
 
@@ -73,7 +78,7 @@ public static class PresetToml
 
             text.AppendLine();
             text.AppendLine($"[mixes.{Channels.Key(pair)}]  # {Channels.Label(pair)}");
-            foreach (var source in Channels.AllSources.Where(mix.ContainsKey))
+            foreach (var source in Channels.AllSources.Concat(Channels.AllStereoSources).Where(mix.ContainsKey))
             {
                 var m = mix[source];
                 var level = double.IsNegativeInfinity(m.LevelDb) ? "\"off\"" : TomlText.Number(m.LevelDb);
@@ -175,7 +180,8 @@ public static class PresetToml
                 {
                     null or "-10dbv" => LineSensitivity.Minus10dBV,
                     "+4dbu" => LineSensitivity.Plus4dBu,
-                    var other => throw r.Error($"has an unknown sens \"{other}\" in {where}. Use \"-10dbv\" or \"+4dbu\"."),
+                    "boost" => LineSensitivity.Boost,
+                    var other => throw r.Error($"has an unknown sens \"{other}\" in {where}. Use \"-10dbv\", \"+4dbu\" or (PC mode) \"boost\"."),
                 };
                 inputs[input] = new InputSettings(gain, Sensitivity: sens);
             }
