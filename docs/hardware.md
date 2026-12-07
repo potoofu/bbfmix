@@ -307,39 +307,68 @@ on 2026-12-05). From its own documentation, **not tried here**:
 - TuxMix's notes describe the same CC-mode kernel bug as above (odd values
   move a route's address), found independently.
 
-### PC-mode controls (driver source, unverified)
+### PC mode on this unit (2026-12-07)
 
-Read from `tools/kernel/babyfacepro-ctl.c` of the driver at v0.2.8
-(2026-12-07). Nothing here has been seen on the device yet; the exact list
-(names, types, ranges, enum items) is to come from `amixer -c <n> contents`
-once the unit is in PC mode, and the driver may rename controls before
-mainline.
+Seen on the device with the driver 0.2.8 (AUR `snd-usb-babyface-pro-dkms`,
+built by DKMS for linux-cachyos 7.3 and the LTS kernel, Secure Boot off).
+Only read: nothing was written to the unit in PC mode.
 
-- **Sources:** 14, in this order: AN1, AN2, AN3, AN4 (mono), then AS1/2,
-  ADAT3/4, ADAT5/6, ADAT7/8 and PB1 to PB6 (stereo pairs; PB*n* is playback
-  channels 2*n*−1/2*n*). CC mode has 12 mono inputs and 12 mono playback
-  channels instead, so a CC route such as "PCM AN2 → PH3" has no exact
-  PC-mode counterpart: playback comes in pairs.
-- **Outputs:** 6 pairs, AN1/2, PH3/4, AS1/2, ADAT3/4, ADAT5/6, ADAT7/8.
-- **Crosspoints:** one control per source and output pair, 84 in all, named
-  by the source (`AN1 Playback Volume`, `PB1 Playback Volume`, …) with
-  `index = output pair × 14 + source`. Each has 2 values (left and right).
-  Integer, 0 = off, maximum per source (mono and stereo sources have
-  different tops; the driver equates 0x16a0 on the mono scale with 0x2000
-  on the stereo one), TLV linear from mute to +6 dB at the top.
-- **Output masters and mutes:** one each per output pair, named by the pair.
-- **Per input:** `Phantom Power Mic 1` and `Pad Mic 1` (index per mic),
-  `Mic 1 Capture Volume` (gain, index per preamp), `Instrument Ref Level`
-  (enum), `Phase Switch`, `Trim Volume`, `Stereo Split Switch`, `Width`,
-  `FX Send`; per output pair `FX Return` and `Loopback Switch`.
-- **Global:** `Sample Clock Source`, `Optical Out Format`, `Varispeed Pitch`,
-  `AN 1>2 Switch`, `AN1/2 Link Switch`, `MS Processor Switch`, `Dim Switch`,
-  `Dim Level`, `Main Mono Switch`, `Main Out` (which pair is Main), `Cue`,
-  `Host FX Switch`, `EQ for Record Switch`, `Meter Post FX Switch`,
-  `FX Send Volume`, `EQ` (the EQ and low-cut parameters).
-- **Front panel, read-only:** `Front Panel Button`, `Wheel`, `In`, `Out`,
-  `Mix`, `Dim`, `Selection` (per pair) and `DIM Button Press Count`.
-- **On load the driver sets levels of its own:** the analog output masters
-  at −20 dB, the digital ones at 0 dB, so the first switch to PC mode
-  changes what the user hears. Back up first, and don't expect CC-mode
-  levels to carry over.
+- **Switching** works as RME describes: SELECT + DIM while plugging in USB,
+  both ways. The unit came up as `2a39:3fc0`, and back as `2a39:3fb0`.
+  Back in CC mode the hotplug service applied the active preset and the
+  PipeWire devices relinked, as after any replug. The CC card's number
+  changed (0 to 1): find it by id, not by number.
+- **The card:** id `BabyfacePro`, name "Babyface Pro", long name "RME
+  Babyface Pro (proprietary mode)". Unlike CC mode the name has no serial.
+  bbfmix's udev rule only matches `3fb0`, so nothing ran in PC mode.
+- **240 controls** (the driver's docs say 124: out of date). The full list,
+  with ranges, choice lists, dB scales and the values on load, is
+  `tests/Bbfmix.Core.Tests/Fixtures/babyface-pc-controls.txt`.
+- **Names are not unique: a control is its name and index.** The matrix and
+  the output masters are all "… Playback Volume", and per-source controls
+  keep the source's number as index (`AN2 Phase Switch` is index 1).
+  bbfmix's CC backend looks controls up by name only; PC mode needs name
+  and index.
+- **Sources:** AN1 to AN4 (mono), then the pairs AS1/2, ADAT3/4, ADAT5/6,
+  ADAT7/8 and PB1 to PB6 (playback channels 1/2 … 11/12). Playback comes in
+  pairs, so a CC route of one playback channel (such as "PCM AN2 → PH3")
+  has no exact counterpart.
+- **Matrix:** 84 controls, `<source> Playback Volume` with index = output
+  pair × 14 + source, output pairs AN1/2, PH3/4, AS1/2, ADAT3/4, ADAT5/6,
+  ADAT7/8. 2 values (left, right), integer, TLV linear from mute to +6 dB
+  at the top: 11585 for the mono sources AN1 to AN4, 16384 for the pairs.
+  0 dB is 8192 on the stereo scale (the driver equates 0x16a0 mono with
+  0x2000 stereo).
+- **Output masters:** `<pair> Playback Volume` with index = the pair, 2
+  values, 0 to 193 in 0.5 dB steps from −90.5 dB (0 = mute, 181 = 0 dB,
+  193 = +6 dB), plus `<pair> Playback Switch`.
+- **Inputs:** `Mic 1 Capture Volume` index 0 to 3 (0 to 65 dB for the mics,
+  0 to 9 for index 2 and 3), `Phantom Power Mic 1` and `Pad Mic 1` index 0
+  and 1, `Instrument Ref Level` (2 values: +4dBu, −10dBV, Boost). Per
+  analog input: `Trim Volume` (−65 to +6 dB), `Phase Switch`, and the EQ:
+  `EQ Enable`, three bands of `Type` (Off, Bell, Low Shelf, High Shelf),
+  `Freq` (0 to 20000), `Gain` (−240 to 240, so 0.1 dB steps) and `Q` (5 to
+  1000), and `Low Cut Freq` / `Low Cut Slope` (6 to 24 dB/oct). The EQ is
+  on the four analog inputs only, not on the outputs.
+- **Per source:** `FX Send` (0 to 4096); per stereo source `Width` (−100 to
+  100); per playback pair `Stereo Split Switch`; per output pair `FX Return`
+  (0 to 16384) and `Loopback Switch`.
+- **Global:** `Sample Clock Source` (Internal, Optical In), `Optical Out
+  Format` (ADAT, S/PDIF), `Varispeed Pitch` (−50 to 50), `Dim Switch`,
+  `Dim Level` (0 to 65, 20), `Main Mono Switch`, `Main Out` (which pair,
+  PH3/4 by default), `Cue` (Off or a pair), `Host FX Switch`, `EQ for Record
+  Switch`, `Meter Post FX Switch`, `FX Send Volume`, `AN 1>2 Switch`,
+  `AN1/2 Link Switch`, `MS Processor Switch`.
+- **Front panel, read-only:** `Front Panel Button` (0 to 6), `Wheel`, `In`,
+  `Out`, `Mix`, `Dim`, `DIM Button Press Count`; `Front Panel Selection`
+  (3, read-write) tells the driver what the LEDs show.
+- **On load the driver set:** AN1/2 and PH3/4 masters at −20 dB (141), the
+  digital ones at 0 dB, PB1 into the outputs at 0 dB, 48V on Mic 1 (as it
+  was), Main Out PH3/4. So switching to PC mode changes what the user hears.
+- **PipeWire:** the card came up with the "stereo-fallback" profile;
+  "Pro Audio" gives 14 channels each way (AUX0 to AUX13). Channels 1 to 12
+  are in CC mode's order (in: AN1, AN2, IN3, IN4, AS1, AS2, ADAT3 to 8; out:
+  AN1, AN2, PH3, PH4, AS1, AS2, ADAT3 to 8), 13/14 the FX bus. Node names
+  are those of CC mode with `-05` instead of `-00`
+  (`alsa_output.usb-RME_Babyface_Pro__<serial>__<usb serial>-05.pro-output-0`).
+  **Unverified** by ear: that the channels really are in that order.

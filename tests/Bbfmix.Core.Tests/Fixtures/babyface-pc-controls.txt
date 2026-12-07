@@ -1,0 +1,243 @@
+# Captured from a real Babyface Pro FS in PC mode (USB 2a39:3fc0) with amixer contents,
+# driver snd-usb-babyface-pro 0.2.8, kernel 7.3, 2026-12-07, right after the driver loaded.
+# iface|name|index|type|count|min|max|enum items|access|dB scale|value on load
+MIXER|AN1/2 Playback Volume|0|INTEGER|2|0|193||rw|dBscale-min=-90.50dB,step=0.50dB,mute=1|141,141
+MIXER|AN1/2 Playback Switch|0|BOOLEAN|1||||rw||on
+MIXER|PH3/4 Playback Volume|1|INTEGER|2|0|193||rw|dBscale-min=-90.50dB,step=0.50dB,mute=1|141,141
+MIXER|PH3/4 Playback Switch|1|BOOLEAN|1||||rw||on
+MIXER|AS1/2 Playback Volume|2|INTEGER|2|0|193||rw|dBscale-min=-90.50dB,step=0.50dB,mute=1|181,181
+MIXER|AS1/2 Playback Switch|2|BOOLEAN|1||||rw||on
+MIXER|ADAT3/4 Playback Volume|3|INTEGER|2|0|193||rw|dBscale-min=-90.50dB,step=0.50dB,mute=1|181,181
+MIXER|ADAT3/4 Playback Switch|3|BOOLEAN|1||||rw||on
+MIXER|ADAT5/6 Playback Volume|4|INTEGER|2|0|193||rw|dBscale-min=-90.50dB,step=0.50dB,mute=1|181,181
+MIXER|ADAT5/6 Playback Switch|4|BOOLEAN|1||||rw||on
+MIXER|ADAT7/8 Playback Volume|5|INTEGER|2|0|193||rw|dBscale-min=-90.50dB,step=0.50dB,mute=1|181,181
+MIXER|ADAT7/8 Playback Switch|5|BOOLEAN|1||||rw||on
+MIXER|AN1 Playback Volume|0|INTEGER|2|0|11585||rw|dBlinear-min=-99999.99dB,max=6.00dB|0,0
+MIXER|AN2 Playback Volume|1|INTEGER|2|0|11585||rw|dBlinear-min=-99999.99dB,max=6.00dB|0,0
+MIXER|AN3 Playback Volume|2|INTEGER|2|0|11585||rw|dBlinear-min=-99999.99dB,max=6.00dB|0,0
+MIXER|AN4 Playback Volume|3|INTEGER|2|0|11585||rw|dBlinear-min=-99999.99dB,max=6.00dB|0,0
+MIXER|AS1/2 Playback Volume|4|INTEGER|2|0|16384||rw|dBlinear-min=-99999.99dB,max=6.00dB|0,0
+MIXER|ADAT3/4 Playback Volume|5|INTEGER|2|0|16384||rw|dBlinear-min=-99999.99dB,max=6.00dB|0,0
+MIXER|ADAT5/6 Playback Volume|6|INTEGER|2|0|16384||rw|dBlinear-min=-99999.99dB,max=6.00dB|0,0
+MIXER|ADAT7/8 Playback Volume|7|INTEGER|2|0|16384||rw|dBlinear-min=-99999.99dB,max=6.00dB|0,0
+MIXER|PB1 Playback Volume|8|INTEGER|2|0|16384||rw|dBlinear-min=-99999.99dB,max=6.00dB|8192,8192
+MIXER|PB2 Playback Volume|9|INTEGER|2|0|16384||rw|dBlinear-min=-99999.99dB,max=6.00dB|8192,8192
+MIXER|PB3 Playback Volume|10|INTEGER|2|0|16384||rw|dBlinear-min=-99999.99dB,max=6.00dB|8192,8192
+MIXER|PB4 Playback Volume|11|INTEGER|2|0|16384||rw|dBlinear-min=-99999.99dB,max=6.00dB|8192,8192
+MIXER|PB5 Playback Volume|12|INTEGER|2|0|16384||rw|dBlinear-min=-99999.99dB,max=6.00dB|8192,8192
+MIXER|PB6 Playback Volume|13|INTEGER|2|0|16384||rw|dBlinear-min=-99999.99dB,max=6.00dB|8192,8192
+MIXER|AN1 Playback Volume|14|INTEGER|2|0|11585||rw|dBlinear-min=-99999.99dB,max=6.00dB|0,0
+MIXER|AN2 Playback Volume|15|INTEGER|2|0|11585||rw|dBlinear-min=-99999.99dB,max=6.00dB|0,0
+MIXER|AN3 Playback Volume|16|INTEGER|2|0|11585||rw|dBlinear-min=-99999.99dB,max=6.00dB|0,0
+MIXER|AN4 Playback Volume|17|INTEGER|2|0|11585||rw|dBlinear-min=-99999.99dB,max=6.00dB|0,0
+MIXER|AS1/2 Playback Volume|18|INTEGER|2|0|16384||rw|dBlinear-min=-99999.99dB,max=6.00dB|0,0
+MIXER|ADAT3/4 Playback Volume|19|INTEGER|2|0|16384||rw|dBlinear-min=-99999.99dB,max=6.00dB|0,0
+MIXER|ADAT5/6 Playback Volume|20|INTEGER|2|0|16384||rw|dBlinear-min=-99999.99dB,max=6.00dB|0,0
+MIXER|ADAT7/8 Playback Volume|21|INTEGER|2|0|16384||rw|dBlinear-min=-99999.99dB,max=6.00dB|0,0
+MIXER|PB1 Playback Volume|22|INTEGER|2|0|16384||rw|dBlinear-min=-99999.99dB,max=6.00dB|8192,8192
+MIXER|PB2 Playback Volume|23|INTEGER|2|0|16384||rw|dBlinear-min=-99999.99dB,max=6.00dB|8192,8192
+MIXER|PB3 Playback Volume|24|INTEGER|2|0|16384||rw|dBlinear-min=-99999.99dB,max=6.00dB|8192,8192
+MIXER|PB4 Playback Volume|25|INTEGER|2|0|16384||rw|dBlinear-min=-99999.99dB,max=6.00dB|8192,8192
+MIXER|PB5 Playback Volume|26|INTEGER|2|0|16384||rw|dBlinear-min=-99999.99dB,max=6.00dB|8192,8192
+MIXER|PB6 Playback Volume|27|INTEGER|2|0|16384||rw|dBlinear-min=-99999.99dB,max=6.00dB|8192,8192
+MIXER|AN1 Playback Volume|28|INTEGER|2|0|11585||rw|dBlinear-min=-99999.99dB,max=6.00dB|0,0
+MIXER|AN2 Playback Volume|29|INTEGER|2|0|11585||rw|dBlinear-min=-99999.99dB,max=6.00dB|0,0
+MIXER|AN3 Playback Volume|30|INTEGER|2|0|11585||rw|dBlinear-min=-99999.99dB,max=6.00dB|0,0
+MIXER|AN4 Playback Volume|31|INTEGER|2|0|11585||rw|dBlinear-min=-99999.99dB,max=6.00dB|0,0
+MIXER|AS1/2 Playback Volume|32|INTEGER|2|0|16384||rw|dBlinear-min=-99999.99dB,max=6.00dB|0,0
+MIXER|ADAT3/4 Playback Volume|33|INTEGER|2|0|16384||rw|dBlinear-min=-99999.99dB,max=6.00dB|0,0
+MIXER|ADAT5/6 Playback Volume|34|INTEGER|2|0|16384||rw|dBlinear-min=-99999.99dB,max=6.00dB|0,0
+MIXER|ADAT7/8 Playback Volume|35|INTEGER|2|0|16384||rw|dBlinear-min=-99999.99dB,max=6.00dB|0,0
+MIXER|PB1 Playback Volume|36|INTEGER|2|0|16384||rw|dBlinear-min=-99999.99dB,max=6.00dB|8192,8192
+MIXER|PB2 Playback Volume|37|INTEGER|2|0|16384||rw|dBlinear-min=-99999.99dB,max=6.00dB|8192,8192
+MIXER|PB3 Playback Volume|38|INTEGER|2|0|16384||rw|dBlinear-min=-99999.99dB,max=6.00dB|8192,8192
+MIXER|PB4 Playback Volume|39|INTEGER|2|0|16384||rw|dBlinear-min=-99999.99dB,max=6.00dB|8192,8192
+MIXER|PB5 Playback Volume|40|INTEGER|2|0|16384||rw|dBlinear-min=-99999.99dB,max=6.00dB|8192,8192
+MIXER|PB6 Playback Volume|41|INTEGER|2|0|16384||rw|dBlinear-min=-99999.99dB,max=6.00dB|8192,8192
+MIXER|AN1 Playback Volume|42|INTEGER|2|0|11585||rw|dBlinear-min=-99999.99dB,max=6.00dB|0,0
+MIXER|AN2 Playback Volume|43|INTEGER|2|0|11585||rw|dBlinear-min=-99999.99dB,max=6.00dB|0,0
+MIXER|AN3 Playback Volume|44|INTEGER|2|0|11585||rw|dBlinear-min=-99999.99dB,max=6.00dB|0,0
+MIXER|AN4 Playback Volume|45|INTEGER|2|0|11585||rw|dBlinear-min=-99999.99dB,max=6.00dB|0,0
+MIXER|AS1/2 Playback Volume|46|INTEGER|2|0|16384||rw|dBlinear-min=-99999.99dB,max=6.00dB|0,0
+MIXER|ADAT3/4 Playback Volume|47|INTEGER|2|0|16384||rw|dBlinear-min=-99999.99dB,max=6.00dB|0,0
+MIXER|ADAT5/6 Playback Volume|48|INTEGER|2|0|16384||rw|dBlinear-min=-99999.99dB,max=6.00dB|0,0
+MIXER|ADAT7/8 Playback Volume|49|INTEGER|2|0|16384||rw|dBlinear-min=-99999.99dB,max=6.00dB|0,0
+MIXER|PB1 Playback Volume|50|INTEGER|2|0|16384||rw|dBlinear-min=-99999.99dB,max=6.00dB|8192,8192
+MIXER|PB2 Playback Volume|51|INTEGER|2|0|16384||rw|dBlinear-min=-99999.99dB,max=6.00dB|8192,8192
+MIXER|PB3 Playback Volume|52|INTEGER|2|0|16384||rw|dBlinear-min=-99999.99dB,max=6.00dB|8192,8192
+MIXER|PB4 Playback Volume|53|INTEGER|2|0|16384||rw|dBlinear-min=-99999.99dB,max=6.00dB|8192,8192
+MIXER|PB5 Playback Volume|54|INTEGER|2|0|16384||rw|dBlinear-min=-99999.99dB,max=6.00dB|8192,8192
+MIXER|PB6 Playback Volume|55|INTEGER|2|0|16384||rw|dBlinear-min=-99999.99dB,max=6.00dB|8192,8192
+MIXER|AN1 Playback Volume|56|INTEGER|2|0|11585||rw|dBlinear-min=-99999.99dB,max=6.00dB|0,0
+MIXER|AN2 Playback Volume|57|INTEGER|2|0|11585||rw|dBlinear-min=-99999.99dB,max=6.00dB|0,0
+MIXER|AN3 Playback Volume|58|INTEGER|2|0|11585||rw|dBlinear-min=-99999.99dB,max=6.00dB|0,0
+MIXER|AN4 Playback Volume|59|INTEGER|2|0|11585||rw|dBlinear-min=-99999.99dB,max=6.00dB|0,0
+MIXER|AS1/2 Playback Volume|60|INTEGER|2|0|16384||rw|dBlinear-min=-99999.99dB,max=6.00dB|0,0
+MIXER|ADAT3/4 Playback Volume|61|INTEGER|2|0|16384||rw|dBlinear-min=-99999.99dB,max=6.00dB|0,0
+MIXER|ADAT5/6 Playback Volume|62|INTEGER|2|0|16384||rw|dBlinear-min=-99999.99dB,max=6.00dB|0,0
+MIXER|ADAT7/8 Playback Volume|63|INTEGER|2|0|16384||rw|dBlinear-min=-99999.99dB,max=6.00dB|0,0
+MIXER|PB1 Playback Volume|64|INTEGER|2|0|16384||rw|dBlinear-min=-99999.99dB,max=6.00dB|8192,8192
+MIXER|PB2 Playback Volume|65|INTEGER|2|0|16384||rw|dBlinear-min=-99999.99dB,max=6.00dB|8192,8192
+MIXER|PB3 Playback Volume|66|INTEGER|2|0|16384||rw|dBlinear-min=-99999.99dB,max=6.00dB|8192,8192
+MIXER|PB4 Playback Volume|67|INTEGER|2|0|16384||rw|dBlinear-min=-99999.99dB,max=6.00dB|8192,8192
+MIXER|PB5 Playback Volume|68|INTEGER|2|0|16384||rw|dBlinear-min=-99999.99dB,max=6.00dB|8192,8192
+MIXER|PB6 Playback Volume|69|INTEGER|2|0|16384||rw|dBlinear-min=-99999.99dB,max=6.00dB|8192,8192
+MIXER|AN1 Playback Volume|70|INTEGER|2|0|11585||rw|dBlinear-min=-99999.99dB,max=6.00dB|0,0
+MIXER|AN2 Playback Volume|71|INTEGER|2|0|11585||rw|dBlinear-min=-99999.99dB,max=6.00dB|0,0
+MIXER|AN3 Playback Volume|72|INTEGER|2|0|11585||rw|dBlinear-min=-99999.99dB,max=6.00dB|0,0
+MIXER|AN4 Playback Volume|73|INTEGER|2|0|11585||rw|dBlinear-min=-99999.99dB,max=6.00dB|0,0
+MIXER|AS1/2 Playback Volume|74|INTEGER|2|0|16384||rw|dBlinear-min=-99999.99dB,max=6.00dB|0,0
+MIXER|ADAT3/4 Playback Volume|75|INTEGER|2|0|16384||rw|dBlinear-min=-99999.99dB,max=6.00dB|0,0
+MIXER|ADAT5/6 Playback Volume|76|INTEGER|2|0|16384||rw|dBlinear-min=-99999.99dB,max=6.00dB|0,0
+MIXER|ADAT7/8 Playback Volume|77|INTEGER|2|0|16384||rw|dBlinear-min=-99999.99dB,max=6.00dB|0,0
+MIXER|PB1 Playback Volume|78|INTEGER|2|0|16384||rw|dBlinear-min=-99999.99dB,max=6.00dB|8192,8192
+MIXER|PB2 Playback Volume|79|INTEGER|2|0|16384||rw|dBlinear-min=-99999.99dB,max=6.00dB|8192,8192
+MIXER|PB3 Playback Volume|80|INTEGER|2|0|16384||rw|dBlinear-min=-99999.99dB,max=6.00dB|8192,8192
+MIXER|PB4 Playback Volume|81|INTEGER|2|0|16384||rw|dBlinear-min=-99999.99dB,max=6.00dB|8192,8192
+MIXER|PB5 Playback Volume|82|INTEGER|2|0|16384||rw|dBlinear-min=-99999.99dB,max=6.00dB|8192,8192
+MIXER|PB6 Playback Volume|83|INTEGER|2|0|16384||rw|dBlinear-min=-99999.99dB,max=6.00dB|8192,8192
+MIXER|AN1 FX Send|0|INTEGER|1|0|4096||rw||0
+MIXER|AN2 FX Send|0|INTEGER|1|0|4096||rw||0
+MIXER|AN3 FX Send|0|INTEGER|1|0|4096||rw||0
+MIXER|AN4 FX Send|0|INTEGER|1|0|4096||rw||0
+MIXER|AS1/2 FX Send|0|INTEGER|1|0|4096||rw||0
+MIXER|ADAT3/4 FX Send|0|INTEGER|1|0|4096||rw||0
+MIXER|ADAT5/6 FX Send|0|INTEGER|1|0|4096||rw||0
+MIXER|ADAT7/8 FX Send|0|INTEGER|1|0|4096||rw||0
+MIXER|PB1 FX Send|0|INTEGER|1|0|4096||rw||0
+MIXER|PB2 FX Send|0|INTEGER|1|0|4096||rw||0
+MIXER|PB3 FX Send|0|INTEGER|1|0|4096||rw||0
+MIXER|PB4 FX Send|0|INTEGER|1|0|4096||rw||0
+MIXER|PB5 FX Send|0|INTEGER|1|0|4096||rw||0
+MIXER|PB6 FX Send|0|INTEGER|1|0|4096||rw||0
+MIXER|AN1/2 FX Return|0|INTEGER|1|0|16384||rw||0
+MIXER|PH3/4 FX Return|0|INTEGER|1|0|16384||rw||0
+MIXER|AS1/2 FX Return|0|INTEGER|1|0|16384||rw||0
+MIXER|ADAT3/4 FX Return|0|INTEGER|1|0|16384||rw||0
+MIXER|ADAT5/6 FX Return|0|INTEGER|1|0|16384||rw||0
+MIXER|ADAT7/8 FX Return|0|INTEGER|1|0|16384||rw||0
+MIXER|AS1/2 Width|0|INTEGER|1|-100|100||rw||100
+MIXER|ADAT3/4 Width|0|INTEGER|1|-100|100||rw||100
+MIXER|ADAT5/6 Width|0|INTEGER|1|-100|100||rw||100
+MIXER|ADAT7/8 Width|0|INTEGER|1|-100|100||rw||100
+MIXER|PB1 Width|0|INTEGER|1|-100|100||rw||100
+MIXER|PB2 Width|0|INTEGER|1|-100|100||rw||100
+MIXER|PB3 Width|0|INTEGER|1|-100|100||rw||100
+MIXER|PB4 Width|0|INTEGER|1|-100|100||rw||100
+MIXER|PB5 Width|0|INTEGER|1|-100|100||rw||100
+MIXER|PB6 Width|0|INTEGER|1|-100|100||rw||100
+MIXER|AN1 Phase Switch|0|BOOLEAN|1||||rw||off
+MIXER|AN2 Phase Switch|1|BOOLEAN|1||||rw||off
+MIXER|AN3 Phase Switch|2|BOOLEAN|1||||rw||off
+MIXER|AN4 Phase Switch|3|BOOLEAN|1||||rw||off
+MIXER|PB1 Stereo Split Switch|0|BOOLEAN|1||||rw||off
+MIXER|PB2 Stereo Split Switch|1|BOOLEAN|1||||rw||off
+MIXER|PB3 Stereo Split Switch|2|BOOLEAN|1||||rw||off
+MIXER|PB4 Stereo Split Switch|3|BOOLEAN|1||||rw||off
+MIXER|PB5 Stereo Split Switch|4|BOOLEAN|1||||rw||off
+MIXER|PB6 Stereo Split Switch|5|BOOLEAN|1||||rw||off
+MIXER|AN1 Trim Volume|0|INTEGER|1|-65|6||rw|dBscale-min=-65.00dB,step=1.00dB,mute=0|0
+MIXER|AN2 Trim Volume|1|INTEGER|1|-65|6||rw|dBscale-min=-65.00dB,step=1.00dB,mute=0|0
+MIXER|AN3 Trim Volume|2|INTEGER|1|-65|6||rw|dBscale-min=-65.00dB,step=1.00dB,mute=0|0
+MIXER|AN4 Trim Volume|3|INTEGER|1|-65|6||rw|dBscale-min=-65.00dB,step=1.00dB,mute=0|0
+MIXER|Phantom Power Mic 1|0|BOOLEAN|1||||rw||on
+MIXER|Phantom Power Mic 1|1|BOOLEAN|1||||rw||off
+MIXER|Pad Mic 1|0|BOOLEAN|1||||rw||off
+MIXER|Pad Mic 1|1|BOOLEAN|1||||rw||off
+MIXER|Instrument Ref Level|0|ENUMERATED|2|||+4dBu;-10dBV;Boost|rw||1,1
+MIXER|Mic 1 Capture Volume|0|INTEGER|1|0|65||rw|dBscale-min=0.00dB,step=1.00dB,mute=0|0
+MIXER|Mic 1 Capture Volume|1|INTEGER|1|0|65||rw|dBscale-min=0.00dB,step=1.00dB,mute=0|0
+MIXER|Mic 1 Capture Volume|2|INTEGER|1|0|9||rw|dBscale-min=0.00dB,step=1.00dB,mute=0|0
+MIXER|Mic 1 Capture Volume|3|INTEGER|1|0|9||rw|dBscale-min=0.00dB,step=1.00dB,mute=0|0
+MIXER|Varispeed Pitch|0|INTEGER|1|-50|50||rw||0
+MIXER|Loopback Switch|0|BOOLEAN|1||||rw||off
+MIXER|Loopback Switch|1|BOOLEAN|1||||rw||off
+MIXER|Loopback Switch|2|BOOLEAN|1||||rw||off
+MIXER|Loopback Switch|3|BOOLEAN|1||||rw||off
+MIXER|Loopback Switch|4|BOOLEAN|1||||rw||off
+MIXER|Loopback Switch|5|BOOLEAN|1||||rw||off
+MIXER|AN 1>2 Switch|0|BOOLEAN|1||||rw||off
+MIXER|Sample Clock Source|0|ENUMERATED|1|||Internal;Optical In|rw||0
+MIXER|Cue|0|ENUMERATED|1|||Off;AN1/2;PH3/4;AS1/2;ADAT3/4;ADAT5/6;ADAT7/8|rw||0
+MIXER|Main Out|0|ENUMERATED|1|||AN1/2;PH3/4;AS1/2;ADAT3/4;ADAT5/6;ADAT7/8|rw||1
+MIXER|Optical Out Format|0|ENUMERATED|1|||ADAT;S/PDIF|rw||0
+MIXER|Host FX Switch|0|BOOLEAN|1||||rw||off
+MIXER|EQ for Record Switch|0|BOOLEAN|1||||rw||on
+MIXER|Meter Post FX Switch|0|BOOLEAN|1||||rw||off
+MIXER|AN1/2 Link Switch|0|BOOLEAN|1||||rw||off
+MIXER|MS Processor Switch|0|BOOLEAN|1||||rw||off
+MIXER|Dim Switch|0|BOOLEAN|1||||rw||off
+MIXER|Dim Level|0|INTEGER|1|0|65||rw||20
+MIXER|Main Mono Switch|0|BOOLEAN|1||||rw||off
+MIXER|FX Send Volume|0|INTEGER|1|0|4096||rw||0
+MIXER|Front Panel Button|0|INTEGER|1|0|6||r||0
+MIXER|Front Panel Wheel|0|INTEGER|1|-32768|32767||r||0
+MIXER|Front Panel In|0|ENUMERATED|1|||Unknown;Ch 1/2;Ch 3/4;Opt|r||0
+MIXER|Front Panel Out|0|ENUMERATED|1|||Unknown;Ch 1/2;Phones;Opt|r||2
+MIXER|Front Panel Mix|0|BOOLEAN|1||||r||off
+MIXER|Front Panel Dim|0|BOOLEAN|1||||r||off
+MIXER|Front Panel Selection|0|ENUMERATED|1|||Left;Right;Both;None;Unknown|rw||4
+MIXER|Front Panel Selection|1|ENUMERATED|1|||Left;Right;Both;None;Unknown|rw||4
+MIXER|Front Panel Selection|2|ENUMERATED|1|||Left;Right;Both;None;Unknown|rw||4
+MIXER|DIM Button Press Count|0|INTEGER|1|0|2147483647||r||0
+MIXER|AN1 EQ Enable|0|BOOLEAN|1||||rw||off
+MIXER|AN1 EQ Band 1 Type|0|ENUMERATED|1|||Off;Bell;Low Shelf;High Shelf|rw||0
+MIXER|AN1 EQ Band 2 Type|0|ENUMERATED|1|||Off;Bell;Low Shelf;High Shelf|rw||0
+MIXER|AN1 EQ Band 3 Type|0|ENUMERATED|1|||Off;Bell;Low Shelf;High Shelf|rw||0
+MIXER|AN1 EQ Band 1 Freq|0|INTEGER|1|0|20000||rw||0
+MIXER|AN1 EQ Band 2 Freq|0|INTEGER|1|0|20000||rw||0
+MIXER|AN1 EQ Band 3 Freq|0|INTEGER|1|0|20000||rw||0
+MIXER|AN1 EQ Band 1 Q|0|INTEGER|1|5|1000||rw||100
+MIXER|AN1 EQ Band 2 Q|0|INTEGER|1|5|1000||rw||100
+MIXER|AN1 EQ Band 3 Q|0|INTEGER|1|5|1000||rw||100
+MIXER|AN1 EQ Band 1 Gain|0|INTEGER|1|-240|240||rw||0
+MIXER|AN1 EQ Band 2 Gain|0|INTEGER|1|-240|240||rw||0
+MIXER|AN1 EQ Band 3 Gain|0|INTEGER|1|-240|240||rw||0
+MIXER|AN1 EQ Low Cut Freq|0|INTEGER|1|0|20000||rw||0
+MIXER|AN1 EQ Low Cut Slope|0|ENUMERATED|1|||6 dB/oct;12 dB/oct;18 dB/oct;24 dB/oct|rw||0
+MIXER|AN2 EQ Enable|0|BOOLEAN|1||||rw||off
+MIXER|AN2 EQ Band 1 Type|0|ENUMERATED|1|||Off;Bell;Low Shelf;High Shelf|rw||0
+MIXER|AN2 EQ Band 2 Type|0|ENUMERATED|1|||Off;Bell;Low Shelf;High Shelf|rw||0
+MIXER|AN2 EQ Band 3 Type|0|ENUMERATED|1|||Off;Bell;Low Shelf;High Shelf|rw||0
+MIXER|AN2 EQ Band 1 Freq|0|INTEGER|1|0|20000||rw||0
+MIXER|AN2 EQ Band 2 Freq|0|INTEGER|1|0|20000||rw||0
+MIXER|AN2 EQ Band 3 Freq|0|INTEGER|1|0|20000||rw||0
+MIXER|AN2 EQ Band 1 Q|0|INTEGER|1|5|1000||rw||100
+MIXER|AN2 EQ Band 2 Q|0|INTEGER|1|5|1000||rw||100
+MIXER|AN2 EQ Band 3 Q|0|INTEGER|1|5|1000||rw||100
+MIXER|AN2 EQ Band 1 Gain|0|INTEGER|1|-240|240||rw||0
+MIXER|AN2 EQ Band 2 Gain|0|INTEGER|1|-240|240||rw||0
+MIXER|AN2 EQ Band 3 Gain|0|INTEGER|1|-240|240||rw||0
+MIXER|AN2 EQ Low Cut Freq|0|INTEGER|1|0|20000||rw||0
+MIXER|AN2 EQ Low Cut Slope|0|ENUMERATED|1|||6 dB/oct;12 dB/oct;18 dB/oct;24 dB/oct|rw||0
+MIXER|AN3 EQ Enable|0|BOOLEAN|1||||rw||off
+MIXER|AN3 EQ Band 1 Type|0|ENUMERATED|1|||Off;Bell;Low Shelf;High Shelf|rw||0
+MIXER|AN3 EQ Band 2 Type|0|ENUMERATED|1|||Off;Bell;Low Shelf;High Shelf|rw||0
+MIXER|AN3 EQ Band 3 Type|0|ENUMERATED|1|||Off;Bell;Low Shelf;High Shelf|rw||0
+MIXER|AN3 EQ Band 1 Freq|0|INTEGER|1|0|20000||rw||0
+MIXER|AN3 EQ Band 2 Freq|0|INTEGER|1|0|20000||rw||0
+MIXER|AN3 EQ Band 3 Freq|0|INTEGER|1|0|20000||rw||0
+MIXER|AN3 EQ Band 1 Q|0|INTEGER|1|5|1000||rw||100
+MIXER|AN3 EQ Band 2 Q|0|INTEGER|1|5|1000||rw||100
+MIXER|AN3 EQ Band 3 Q|0|INTEGER|1|5|1000||rw||100
+MIXER|AN3 EQ Band 1 Gain|0|INTEGER|1|-240|240||rw||0
+MIXER|AN3 EQ Band 2 Gain|0|INTEGER|1|-240|240||rw||0
+MIXER|AN3 EQ Band 3 Gain|0|INTEGER|1|-240|240||rw||0
+MIXER|AN3 EQ Low Cut Freq|0|INTEGER|1|0|20000||rw||0
+MIXER|AN3 EQ Low Cut Slope|0|ENUMERATED|1|||6 dB/oct;12 dB/oct;18 dB/oct;24 dB/oct|rw||0
+MIXER|AN4 EQ Enable|0|BOOLEAN|1||||rw||off
+MIXER|AN4 EQ Band 1 Type|0|ENUMERATED|1|||Off;Bell;Low Shelf;High Shelf|rw||0
+MIXER|AN4 EQ Band 2 Type|0|ENUMERATED|1|||Off;Bell;Low Shelf;High Shelf|rw||0
+MIXER|AN4 EQ Band 3 Type|0|ENUMERATED|1|||Off;Bell;Low Shelf;High Shelf|rw||0
+MIXER|AN4 EQ Band 1 Freq|0|INTEGER|1|0|20000||rw||0
+MIXER|AN4 EQ Band 2 Freq|0|INTEGER|1|0|20000||rw||0
+MIXER|AN4 EQ Band 3 Freq|0|INTEGER|1|0|20000||rw||0
+MIXER|AN4 EQ Band 1 Q|0|INTEGER|1|5|1000||rw||100
+MIXER|AN4 EQ Band 2 Q|0|INTEGER|1|5|1000||rw||100
+MIXER|AN4 EQ Band 3 Q|0|INTEGER|1|5|1000||rw||100
+MIXER|AN4 EQ Band 1 Gain|0|INTEGER|1|-240|240||rw||0
+MIXER|AN4 EQ Band 2 Gain|0|INTEGER|1|-240|240||rw||0
+MIXER|AN4 EQ Band 3 Gain|0|INTEGER|1|-240|240||rw||0
+MIXER|AN4 EQ Low Cut Freq|0|INTEGER|1|0|20000||rw||0
+MIXER|AN4 EQ Low Cut Slope|0|ENUMERATED|1|||6 dB/oct;12 dB/oct;18 dB/oct;24 dB/oct|rw||0

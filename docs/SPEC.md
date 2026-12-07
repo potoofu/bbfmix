@@ -394,10 +394,12 @@ Steps:
       out to in), through PipeWire at quantum 32/64/128/256, to compare
       with the driver's published figures. Writes only to the optical
       output.
-- [ ] Record the driver's control list (names, types, ranges) from its
+- [x] Record the driver's control list (names, types, ranges) from its
       documentation and, once the user has switched modes, from the device;
       a fixture like `babyface-controls.txt` for tests. Note the driver
-      version: names may change before mainline.
+      version: names may change before mainline. Done 2026-12-07 with the
+      driver 0.2.8: 240 controls in `Fixtures/babyface-pc-controls.txt`,
+      notes in hardware.md. Controls are identified by name and index.
 - [ ] Device layer: detect the mode from the USB ID and the card's
       controls. A second model next to `BabyfaceModel` for the driver's
       controls (its own names, scales and crosspoint law: the driver puts
