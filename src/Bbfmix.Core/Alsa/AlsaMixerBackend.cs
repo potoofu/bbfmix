@@ -16,8 +16,8 @@ public sealed class AlsaMixerBackend : IMixerBackend
 
     private readonly Lock _lock = new();
     private readonly string _device;
-    private readonly Dictionary<string, (uint NumId, ControlInfo Info)> _byName;
-    private readonly Dictionary<uint, string> _nameByNumId;
+    private readonly Dictionary<ControlId, (uint NumId, ControlInfo Info)> _byId;
+    private readonly Dictionary<uint, ControlId> _idByNumId;
     private IntPtr _ctl;
     private IntPtr _value;
     private Thread? _monitorThread;
@@ -43,8 +43,8 @@ public sealed class AlsaMixerBackend : IMixerBackend
         Instance = ReadInstance(cardIndex);
         _ctl = ctl;
         Check(snd_ctl_elem_value_malloc(out _value), "snd_ctl_elem_value_malloc");
-        (_byName, _nameByNumId) = LoadControls(ctl);
-        Controls = [.. _byName.Values.Select(v => v.Info).OrderBy(i => i.Name, StringComparer.Ordinal)];
+        (_byId, _idByNumId) = LoadControls(ctl);
+        Controls = [.. _byId.Values.Select(v => v.Info).OrderBy(i => i.Name, StringComparer.Ordinal).ThenBy(i => i.Index)];
     }
 
     /// <summary>A sound card ALSA knows about.</summary>
@@ -150,10 +150,10 @@ public sealed class AlsaMixerBackend : IMixerBackend
         }
     }
 
-    private static (Dictionary<string, (uint, ControlInfo)>, Dictionary<uint, string>) LoadControls(IntPtr ctl)
+    private static (Dictionary<ControlId, (uint, ControlInfo)>, Dictionary<uint, ControlId>) LoadControls(IntPtr ctl)
     {
-        var byName = new Dictionary<string, (uint, ControlInfo)>(StringComparer.Ordinal);
-        var nameByNumId = new Dictionary<uint, string>();
+        var byId = new Dictionary<ControlId, (uint, ControlInfo)>();
+        var idByNumId = new Dictionary<uint, ControlId>();
 
         Check(snd_ctl_elem_list_malloc(out var list), "snd_ctl_elem_list_malloc");
         Check(snd_ctl_elem_info_malloc(out var info), "snd_ctl_elem_info_malloc");
@@ -175,10 +175,14 @@ public sealed class AlsaMixerBackend : IMixerBackend
                 }
 
                 var name = PtrToString(snd_ctl_elem_info_get_name(info)) ?? "";
-                var control = ReadInfo(ctl, info, name);
-                if (byName.TryAdd(name, (numId, control)))
+                var control = ReadInfo(ctl, info, name) with
                 {
-                    nameByNumId[numId] = name;
+                    Index = (int)snd_ctl_elem_list_get_index(list, i),
+                    Count = (int)snd_ctl_elem_info_get_count(info),
+                };
+                if (byId.TryAdd(control.Id, (numId, control)))
+                {
+                    idByNumId[numId] = control.Id;
                 }
             }
         }
@@ -189,7 +193,7 @@ public sealed class AlsaMixerBackend : IMixerBackend
             snd_ctl_elem_info_free(info);
         }
 
-        return (byName, nameByNumId);
+        return (byId, idByNumId);
     }
 
     private static ControlInfo ReadInfo(IntPtr ctl, IntPtr info, string name)
@@ -218,72 +222,100 @@ public sealed class AlsaMixerBackend : IMixerBackend
         }
     }
 
-    public bool HasControl(string name) => _byName.ContainsKey(name);
+    public bool HasControl(ControlId id) => _byId.ContainsKey(id);
 
-    private (uint NumId, ControlInfo Info) Lookup(string name) =>
-        _byName.TryGetValue(name, out var entry) ? entry : throw new MixerException($"Unknown control \"{name}\"");
+    private (uint NumId, ControlInfo Info) Lookup(ControlId id) =>
+        _byId.TryGetValue(id, out var entry) ? entry : throw new MixerException($"Unknown control \"{id}\"");
 
-    public long Read(string name)
+    public long Read(ControlId id) => ReadValues(id)[0];
+
+    public IReadOnlyList<long> ReadValues(ControlId id)
     {
-        var (numId, info) = Lookup(name);
+        var (numId, info) = Lookup(id);
         lock (_lock)
         {
             ThrowIfDisposed();
             snd_ctl_elem_value_set_numid(_value, numId);
-            Check(snd_ctl_elem_read(_ctl, _value), $"Reading {name}");
-            return info.Type switch
-            {
-                ControlType.Integer => snd_ctl_elem_value_get_integer(_value, 0),
-                ControlType.Boolean => snd_ctl_elem_value_get_boolean(_value, 0),
-                ControlType.Enumerated => snd_ctl_elem_value_get_enumerated(_value, 0),
-                _ => throw new MixerException($"Control \"{name}\" has a type bbfmix can't read"),
-            };
+            Check(snd_ctl_elem_read(_ctl, _value), $"Reading {id}");
+            return GetValues(info, id);
         }
     }
 
-    public void Write(string name, long value)
+    public void Write(ControlId id, long value) => WriteValues(id, [.. Enumerable.Repeat(value, Lookup(id).Info.Count)]);
+
+    public void WriteValues(ControlId id, IReadOnlyList<long> values)
     {
-        var (numId, info) = Lookup(name);
+        var (numId, info) = Lookup(id);
         if (!info.IsWritable)
         {
-            throw new MixerException($"Control \"{name}\" is read-only");
+            throw new MixerException($"Control \"{id}\" is read-only");
         }
 
-        if (value < info.Min || value > info.Max)
+        if (values.Count != info.Count)
         {
-            throw new MixerException($"Value {value} is out of range for \"{name}\" ({info.Min}..{info.Max})");
+            throw new MixerException($"\"{id}\" has {info.Count} values, not {values.Count}");
+        }
+
+        foreach (var value in values)
+        {
+            if (value < info.Min || value > info.Max)
+            {
+                throw new MixerException($"Value {value} is out of range for \"{id}\" ({info.Min}..{info.Max})");
+            }
         }
 
         lock (_lock)
         {
             ThrowIfDisposed();
+
+            // Read first: for the log, and so the value buffer holds this control's current values.
             snd_ctl_elem_value_set_numid(_value, numId);
-            long? before = snd_ctl_elem_read(_ctl, _value) < 0 ? null : info.Type switch
-            {
-                ControlType.Integer => snd_ctl_elem_value_get_integer(_value, 0),
-                ControlType.Boolean => snd_ctl_elem_value_get_boolean(_value, 0),
-                ControlType.Enumerated => snd_ctl_elem_value_get_enumerated(_value, 0),
-                _ => null,
-            };
+            IReadOnlyList<long>? before = snd_ctl_elem_read(_ctl, _value) < 0 ? null : GetValues(info, id);
             snd_ctl_elem_value_set_numid(_value, numId);
-            switch (info.Type)
+            for (var i = 0; i < values.Count; i++)
             {
-                case ControlType.Integer:
-                    snd_ctl_elem_value_set_integer(_value, 0, value);
-                    break;
-                case ControlType.Boolean:
-                    snd_ctl_elem_value_set_boolean(_value, 0, value);
-                    break;
-                case ControlType.Enumerated:
-                    snd_ctl_elem_value_set_enumerated(_value, 0, (uint)value);
-                    break;
-                default:
-                    throw new MixerException($"Control \"{name}\" has a type bbfmix can't write");
+                var item = (uint)i;
+                switch (info.Type)
+                {
+                    case ControlType.Integer:
+                        snd_ctl_elem_value_set_integer(_value, item, values[i]);
+                        break;
+                    case ControlType.Boolean:
+                        snd_ctl_elem_value_set_boolean(_value, item, values[i]);
+                        break;
+                    case ControlType.Enumerated:
+                        snd_ctl_elem_value_set_enumerated(_value, item, (uint)values[i]);
+                        break;
+                    default:
+                        throw new MixerException($"Control \"{id}\" has a type bbfmix can't write");
+                }
             }
 
-            Check(snd_ctl_elem_write(_ctl, _value), $"Writing {name}");
-            Log.DeviceWrite(name, before, value);
+            Check(snd_ctl_elem_write(_ctl, _value), $"Writing {id}");
+            for (var i = 0; i < values.Count; i++)
+            {
+                Log.DeviceWrite(values.Count == 1 ? id.ToString() : $"{id} [{i}]", before?[i], values[i]);
+            }
         }
+    }
+
+    /// <summary>The values in <c>_value</c> after a read. Call with the lock held.</summary>
+    private IReadOnlyList<long> GetValues(ControlInfo info, ControlId id)
+    {
+        var values = new long[info.Count];
+        for (var i = 0; i < values.Length; i++)
+        {
+            var item = (uint)i;
+            values[i] = info.Type switch
+            {
+                ControlType.Integer => snd_ctl_elem_value_get_integer(_value, item),
+                ControlType.Boolean => snd_ctl_elem_value_get_boolean(_value, item),
+                ControlType.Enumerated => snd_ctl_elem_value_get_enumerated(_value, item),
+                _ => throw new MixerException($"Control \"{id}\" has a type bbfmix can't read"),
+            };
+        }
+
+        return values;
     }
 
     public void StartMonitoring()
@@ -371,9 +403,9 @@ public sealed class AlsaMixerBackend : IMixerBackend
                         continue;
                     }
 
-                    if (_nameByNumId.TryGetValue(snd_ctl_event_elem_get_numid(ev), out var name))
+                    if (_idByNumId.TryGetValue(snd_ctl_event_elem_get_numid(ev), out var changed))
                     {
-                        ControlChanged?.Invoke(this, new ControlChangedEventArgs(name));
+                        ControlChanged?.Invoke(this, new ControlChangedEventArgs(changed));
                     }
                 }
             }

@@ -39,28 +39,31 @@ public sealed class ReconnectingBackend : IMixerBackend
 
     public event EventHandler? Disconnected;
 
-    public bool HasControl(string name) => _current.HasControl(name);
+    public bool HasControl(ControlId id) => _current.HasControl(id);
 
-    public long Read(string name)
+    public long Read(ControlId id) => Guard(backend => backend.Read(id));
+
+    public IReadOnlyList<long> ReadValues(ControlId id) => Guard(backend => backend.ReadValues(id));
+
+    public void Write(ControlId id, long value) => Guard(backend =>
+    {
+        backend.Write(id, value);
+        return 0;
+    });
+
+    public void WriteValues(ControlId id, IReadOnlyList<long> values) => Guard(backend =>
+    {
+        backend.WriteValues(id, values);
+        return 0;
+    });
+
+    /// <summary>Runs <paramref name="action"/> on the current backend, noting it gone if it turns out unplugged.</summary>
+    private T Guard<T>(Func<IMixerBackend, T> action)
     {
         var backend = Connected();
         try
         {
-            return backend.Read(name);
-        }
-        catch (DeviceGoneException)
-        {
-            Lost(backend);
-            throw;
-        }
-    }
-
-    public void Write(string name, long value)
-    {
-        var backend = Connected();
-        try
-        {
-            backend.Write(name, value);
+            return action(backend);
         }
         catch (DeviceGoneException)
         {

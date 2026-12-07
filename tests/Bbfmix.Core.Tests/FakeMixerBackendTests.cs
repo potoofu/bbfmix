@@ -90,4 +90,28 @@ public class FakeMixerBackendTests
             dir.Delete(recursive: true);
         }
     }
+
+    [Fact]
+    public void A_control_is_its_name_and_index()
+    {
+        ControlId plain = "Main-Out AN1";
+        Assert.Equal(new ControlId("Main-Out AN1", 0), plain);
+        Assert.Equal("Main-Out AN1", plain.ToString());
+        Assert.Equal("AN1 Playback Volume #14", new ControlId("AN1 Playback Volume", 14).ToString());
+
+        var backend = new FakeMixerBackend();
+        Assert.True(backend.HasControl("Main-Out AN1"));
+        Assert.False(backend.HasControl(new ControlId("Main-Out AN1", 1)));
+        Assert.Throws<MixerException>(() => backend.Read(new ControlId("Main-Out AN1", 1)));
+    }
+
+    [Fact]
+    public void Values_are_read_and_written_as_a_list()
+    {
+        var backend = new FakeMixerBackend();
+        const string route = "PCM-AN2-PH3 Playback Volume";
+        backend.WriteValues(route, [32768]);
+        Assert.Equal([32768L], backend.ReadValues(route));
+        Assert.Throws<MixerException>(() => backend.WriteValues(route, [1, 2]));
+    }
 }

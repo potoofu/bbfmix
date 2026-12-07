@@ -94,6 +94,9 @@ internal static partial class AlsaNative
     [LibraryImport(Lib)]
     public static partial uint snd_ctl_elem_list_get_numid(IntPtr list, uint idx);
 
+    [LibraryImport(Lib)]
+    public static partial uint snd_ctl_elem_list_get_index(IntPtr list, uint idx);
+
     // Element info
     [LibraryImport(Lib)]
     public static partial int snd_ctl_elem_info_malloc(out IntPtr info);

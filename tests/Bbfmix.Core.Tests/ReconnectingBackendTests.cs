@@ -110,11 +110,15 @@ public sealed class ReconnectingBackendTests
 
         public event EventHandler? Disconnected { add { } remove { } }
 
-        public bool HasControl(string name) => true;
+        public bool HasControl(ControlId id) => true;
 
-        public long Read(string name) => throw new DeviceGoneException("gone");
+        public long Read(ControlId id) => throw new DeviceGoneException("gone");
 
-        public void Write(string name, long value) => throw new DeviceGoneException("gone");
+        public void Write(ControlId id, long value) => throw new DeviceGoneException("gone");
+
+        public IReadOnlyList<long> ReadValues(ControlId id) => throw new DeviceGoneException("gone");
+
+        public void WriteValues(ControlId id, IReadOnlyList<long> values) => throw new DeviceGoneException("gone");
 
         public void StartMonitoring()
         {
