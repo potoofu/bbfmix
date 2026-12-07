@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Globalization;
 using Bbfmix.Core.Logging;
 
@@ -15,11 +16,16 @@ public sealed class TableMixerBackend : IMixerBackend
     private readonly Lock _lock = new();
     private readonly Dictionary<ControlId, ControlInfo> _controls = [];
     private readonly Dictionary<ControlId, long[]> _values = [];
+    private readonly Dictionary<ControlId, long[]> _defaults = [];
+    private readonly string? _statePath;
     private bool _monitoring;
     private bool _gone;
 
-    public TableMixerBackend(string table, string cardId, string cardName)
+    /// <param name="statePath">Where the values are kept between runs (those that differ from the
+    /// table's); null to start from the table every time.</param>
+    public TableMixerBackend(string table, string cardId, string cardName, string? statePath = null)
     {
+        _statePath = statePath;
         CardId = cardId;
         CardName = cardName;
         var controls = new List<ControlInfo>();
@@ -67,6 +73,59 @@ public sealed class TableMixerBackend : IMixerBackend
         }
 
         Controls = controls;
+        foreach (var (id, values) in _values)
+        {
+            _defaults[id] = [.. values];
+        }
+
+        Load();
+    }
+
+    private static string StateKey(ControlId id) => $"{id.Name}|{id.Index}";
+
+    private void Load()
+    {
+        if (_statePath is null || !File.Exists(_statePath))
+        {
+            return;
+        }
+
+        try
+        {
+            var saved = JsonSerializer.Deserialize<Dictionary<string, long[]>>(File.ReadAllText(_statePath)) ?? [];
+            foreach (var (id, values) in _values)
+            {
+                if (saved.TryGetValue(StateKey(id), out var v) && v.Length == values.Length)
+                {
+                    _values[id] = v;
+                }
+            }
+        }
+        catch (JsonException)
+        {
+            // A broken state file: start from the table.
+        }
+    }
+
+    public void Save()
+    {
+        if (_statePath is null)
+        {
+            return;
+        }
+
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(_statePath))!);
+        string json;
+        lock (_lock)
+        {
+            json = JsonSerializer.Serialize(
+                _values.Where(kv => !kv.Value.SequenceEqual(_defaults[kv.Key])).ToDictionary(kv => StateKey(kv.Key), kv => kv.Value),
+                new JsonSerializerOptions { WriteIndented = true });
+        }
+
+        var temp = _statePath + ".tmp";
+        File.WriteAllText(temp, json);
+        File.Move(temp, _statePath, overwrite: true);
     }
 
     public string CardId { get; }
@@ -150,9 +209,7 @@ public sealed class TableMixerBackend : IMixerBackend
 
     public void StartMonitoring() => _monitoring = true;
 
-    public void Dispose()
-    {
-    }
+    public void Dispose() => Save();
 
     private ControlInfo Check(ControlId id)
     {

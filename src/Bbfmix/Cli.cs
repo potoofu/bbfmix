@@ -85,6 +85,7 @@ internal static class Cli
         root.Subcommands.Add(BuildDump());
         root.Subcommands.Add(BuildGet());
         root.Subcommands.Add(BuildSet());
+        root.Subcommands.Add(BuildSettings());
         root.Subcommands.Add(BuildMonitor());
         root.Subcommands.Add(PresetCommands.Build());
         root.Subcommands.Add(HotplugCommand.Build());
@@ -269,6 +270,27 @@ internal static class Cli
         return command;
     }
 
+    private static Command BuildSettings()
+    {
+        var command = new Command("settings",
+            "List the settings of the card's USB mode beyond routes and levels (PC mode: EQ, low cut, trim, width, DIM, mono, loopback …), " +
+            "with their keys for \"bbfmix set <key> <value>\", current values and ranges.");
+        command.SetAction(result => Run(result, model =>
+        {
+            if (model.Settings.Count == 0)
+            {
+                Console.WriteLine($"{SettingNames.Label(model.Mode)} has no settings beyond routes, levels and the input settings: " +
+                    "EQ, width, DIM and the like are only in PC mode (\"bbfmix mode\" explains the modes).");
+                return;
+            }
+
+            Dump.Settings(model, all: true);
+            Console.WriteLine();
+            Console.WriteLine("* = the meaning of the values is the driver's, not checked on the unit yet.");
+        }));
+        return command;
+    }
+
     private static Command BuildMonitor()
     {
         var command = new Command("monitor", "Print every control change as it happens, until Ctrl+C.");
@@ -341,7 +363,7 @@ internal static class Cli
         SyncStatus.Of(SyncMarker.Load(SyncFileFor(backend)), backend.CardId, backend.Instance);
 
     public static IMixerBackend OpenBackend(ParseResult result) =>
-        result.GetValue(_fakePcOption) ? MixerDevices.CreateFake(DeviceMode.Pro)
+        result.GetValue(_fakePcOption) ? MixerDevices.CreateFake(DeviceMode.Pro, Paths.FakePcMixerFile)
         : result.GetValue(_fakeOption) ? MixerDevices.CreateFake(DeviceMode.ClassCompliant, Paths.FakeMixerFile)
         : AlsaMixerBackend.Open(result.GetValue(_cardOption));
 

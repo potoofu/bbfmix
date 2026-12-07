@@ -43,6 +43,13 @@ public sealed record Preset
 
     public IReadOnlyDictionary<Output, double> OutputLevels { get; init; } = new Dictionary<Output, double>();
 
+    /// <summary>
+    /// The mode's own settings (<see cref="IMixerDevice.Settings"/>: PC mode's EQ, width, DIM …) by
+    /// key, as text in the setting's units ("+3.0 dB", "Bell", "on"). Those not listed are set to the
+    /// driver's default; only values that differ from it are saved.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> Settings { get; init; } = new Dictionary<string, string>();
+
     /// <summary>Inputs that have settings: AN1, AN2 (mic), IN3, IN4 (line).</summary>
     public static IReadOnlyList<Input> ConfigurableInputs { get; } =
         [.. Channels.AllInputs.Where(Channels.HasGain)];
@@ -128,6 +135,10 @@ public sealed record Preset
                 model.Has(DeviceSwitch.SpdifEmphasis) && model.GetSwitch(DeviceSwitch.SpdifEmphasis)),
             Inputs = inputs,
             Mixes = mixes,
+            Settings = model.Settings
+                .Select(setting => (setting, raw: model.GetSetting(setting)))
+                .Where(x => x.raw != x.setting.Default)
+                .ToDictionary(x => x.setting.Key, x => x.setting.Format(x.raw)),
         };
     }
 }

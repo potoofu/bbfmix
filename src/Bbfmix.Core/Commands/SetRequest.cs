@@ -31,6 +31,7 @@ public abstract record SetRequest
         bbfmix set <input> sens -10dbv|+4dbu|boost           line inputs IN3/IN4 (boost: PC mode)
         bbfmix set clock autosync|internal
         bbfmix set spdif-optical|spdif-pro|spdif-emphasis on|off
+        bbfmix set <setting> <value>                         PC mode: EQ, width, DIM … ("bbfmix settings" lists them)
 
         outputs: main, phones, spdif, adat34, adat56, adat78 (pairs) or an1, ph3, as1, adat3 … (single)
         sources: inputs an1/mic1, an2/mic2, in3/line3, in4/line4, as1, as2, adat3 …
@@ -156,7 +157,8 @@ public abstract record SetRequest
                 };
                 return new SwitchSet(first, control, on);
             default:
-                return Fail($"Unknown setting \"{first}\". See \"bbfmix set --help\".", out error);
+                // One of the device's own settings (PC mode's EQ, width, DIM …): checked against the device.
+                return new ModeSettingSet(first, second);
         }
     }
 
@@ -324,4 +326,34 @@ public sealed record SwitchSet(string Setting, DeviceSwitch Switch, bool On) : S
     }
 
     public override string Describe(PanLaw law) => $"{Setting}: {(On ? "on" : "off")}";
+}
+
+/// <summary>
+/// One of the device's own settings (<see cref="IMixerDevice.Settings"/>), such as
+/// <c>set an1-eq1-gain +3</c> or <c>set dim on</c>. <see cref="For"/> finds it and reads the value.
+/// </summary>
+public sealed record ModeSettingSet(string Key, string Value) : SetRequest
+{
+    public DeviceSetting? Setting { get; init; }
+
+    public long Raw { get; init; }
+
+    public override SetRequest For(IMixerDevice device)
+    {
+        var setting = device.Settings.FirstOrDefault(s => s.Key == Key)
+            ?? throw new MixerException(device.Settings.Count == 0
+                ? $"Unknown setting \"{Key}\". See \"bbfmix set --help\"" +
+                    (device.Mode == DeviceMode.ClassCompliant ? " (EQ, width, DIM and the like are only in PC mode)." : ".")
+                : $"Unknown setting \"{Key}\". \"bbfmix settings\" lists the settings of {SettingNames.Label(device.Mode)}.");
+        return setting.TryParse(Value, out var raw)
+            ? this with { Setting = setting, Raw = raw }
+            : throw new MixerException($"{Key} can't be \"{Value}\": it is {setting.Range}.");
+    }
+
+    public override void Apply(IMixerDevice model, PanLaw law) =>
+        model.SetSetting(Setting ?? throw new InvalidOperationException("Call For(device) first."), Raw);
+
+    public override string Describe(PanLaw law) => Setting is { } setting
+        ? $"{setting.Group}, {setting.Label}: {setting.Format(Raw)}"
+        : $"{Key}: {Value}";
 }

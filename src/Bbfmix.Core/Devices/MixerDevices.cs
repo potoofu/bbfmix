@@ -30,7 +30,7 @@ public static class MixerDevices
     /// <paramref name="stateFile"/> if given; in PC mode it starts as the driver does on every run.
     /// </summary>
     public static IMixerBackend CreateFake(DeviceMode mode = DeviceMode.ClassCompliant, string? stateFile = null) =>
-        mode == DeviceMode.Pro ? ProDevice.CreateFake() : new FakeMixerBackend(stateFile);
+        mode == DeviceMode.Pro ? ProDevice.CreateFake(stateFile) : new FakeMixerBackend(stateFile);
 
     /// <summary>True for a simulated Babyface (from <see cref="CreateFake"/>).</summary>
     public static bool IsFake(IMixerBackend backend) =>

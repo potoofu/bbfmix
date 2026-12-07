@@ -89,6 +89,17 @@ public static class PresetToml
             }
         }
 
+        if (preset.Settings.Count > 0)
+        {
+            text.AppendLine();
+            text.AppendLine("# Settings of this USB mode that differ from the driver's defaults (EQ, width, DIM …).");
+            text.AppendLine("[settings]");
+            foreach (var (key, value) in preset.Settings.OrderBy(kv => kv.Key, StringComparer.Ordinal))
+            {
+                text.AppendLine($"{key} = {TomlText.Quote(value)}");
+            }
+        }
+
         if (preset.OutputLevels.Count > 0)
         {
             text.AppendLine();
@@ -106,7 +117,7 @@ public static class PresetToml
     {
         var r = new TomlReader(source);
         var root = r.Parse(text);
-        r.OnlyKeys(root, "the top level", "description", "mode", "pan_law", "device", "inputs", "mixes", "output_levels");
+        r.OnlyKeys(root, "the top level", "description", "mode", "pan_law", "device", "inputs", "mixes", "output_levels", "settings");
 
         var panLawText = r.String(root, "pan_law", "the top level");
         var panLaw = panLawText is null
@@ -129,6 +140,7 @@ public static class PresetToml
             Inputs = ParseInputs(r, r.Table(root, "inputs", "the top level")),
             Mixes = ParseMixes(r, r.Table(root, "mixes", "the top level")),
             OutputLevels = ParseOutputLevels(r, r.Table(root, "output_levels", "the top level")),
+            Settings = ParseSettings(r, r.Table(root, "settings", "the top level")),
         };
     }
 
@@ -291,5 +303,23 @@ public static class PresetToml
         }
 
         return levels;
+    }
+
+    // The values are checked when the preset is used: only the device knows its settings.
+    private static Dictionary<string, string> ParseSettings(TomlReader r, TomlTable? table)
+    {
+        var settings = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (key, value) in table ?? new TomlTable())
+        {
+            settings[key] = value switch
+            {
+                string text => text,
+                bool on => on ? "on" : "off",
+                long or double => Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture)!,
+                _ => throw r.Error($"has a value for {key} in [settings] that is not text, a number or true/false."),
+            };
+        }
+
+        return settings;
     }
 }

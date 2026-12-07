@@ -23,7 +23,8 @@ public sealed class ProDevice(IMixerBackend backend) : IMixerDevice
         [.. ProControls.Used.Where(id => !Backend.HasControl(id)).Select(id => id.ToString())];
 
     /// <summary>A simulated Babyface in PC mode, with the controls and values recorded from one.</summary>
-    public static TableMixerBackend CreateFake() => new(ProControls.Table(), "BabyfacePro", "Babyface Pro (fake, PC mode)");
+    public static TableMixerBackend CreateFake(string? stateFile = null) =>
+        new(ProControls.Table(), "BabyfacePro", "Babyface Pro (fake, PC mode)", stateFile);
 
     // Routes
 
@@ -190,8 +191,29 @@ public sealed class ProDevice(IMixerBackend backend) : IMixerDevice
         ? ProControls.OpticalOutFormat
         : throw new MixerException($"{SettingNames.Label(setting)} doesn't exist in PC mode");
 
+    public IReadOnlyList<DeviceSetting> Settings => ProSettings.All;
+
+    public long GetSetting(DeviceSetting setting) => Backend.Read(setting.Control);
+
+    public void SetSetting(DeviceSetting setting, long raw)
+    {
+        if (raw < setting.Min || raw > setting.Max)
+        {
+            throw new MixerException($"{setting.Key} must be {setting.Range}");
+        }
+
+        Backend.Write(setting.Control, raw);
+    }
+
+    private static readonly Dictionary<ControlId, DeviceSetting> SettingByControl = ProSettings.All.ToDictionary(s => s.Control);
+
     public string Describe(ControlId id, long raw, bool brief = false)
     {
+        if (SettingByControl.TryGetValue(id, out var setting))
+        {
+            return setting.Format(raw);
+        }
+
         var text = ProControls.KindOf(id) switch
         {
             ProValueKind.MonoRoute => Levels.FormatDb(Levels.RawToDb(raw, Levels.ProMonoUnityRaw)),

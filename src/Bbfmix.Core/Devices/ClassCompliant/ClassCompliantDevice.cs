@@ -152,6 +152,16 @@ public sealed class ClassCompliantDevice(IMixerBackend backend) : IMixerDevice
 
     public void SetSwitch(DeviceSwitch setting, bool on) => Backend.Write(ControlNames.Switch(setting), on ? 1 : 0);
 
+    /// <summary>Class-compliant mode has no EQ, width, DIM and the like: snd-usb-audio doesn't expose them.</summary>
+    public IReadOnlyList<DeviceSetting> Settings => [];
+
+    public long GetSetting(DeviceSetting setting) => throw NoSetting(setting);
+
+    public void SetSetting(DeviceSetting setting, long raw) => throw NoSetting(setting);
+
+    private static MixerException NoSetting(DeviceSetting setting) =>
+        new($"{setting.Key} doesn't exist in class-compliant mode");
+
     public string Describe(ControlId id, long raw, bool brief = false)
     {
         var controlName = id.Name;

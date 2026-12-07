@@ -143,6 +143,11 @@ public static class PresetModes
             changed.Add($"{Channels.Label(kv.Key)} Boost → -10dBV: class-compliant mode has no Boost.");
             return kv.Value with { Sensitivity = LineSensitivity.Minus10dBV };
         });
-        return preset with { Mixes = mixes, Inputs = inputs };
+        if (preset.Settings.Count > 0)
+        {
+            changed.Add($"Left out, class-compliant mode doesn't have them: {string.Join(", ", preset.Settings.Keys.Order(StringComparer.Ordinal))}.");
+        }
+
+        return preset with { Mixes = mixes, Inputs = inputs, Settings = new Dictionary<string, string>() };
     }
 }

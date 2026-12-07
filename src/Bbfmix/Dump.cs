@@ -44,6 +44,13 @@ internal static class Dump
             .ToList();
         Console.WriteLine($"  Clock {SettingNames.Label(model.GetClockSource())}" + (spdif.Count > 0 ? $"   S/PDIF {string.Join(", ", spdif)}" : ""));
 
+        if (model.Settings.Count > 0)
+        {
+            Console.WriteLine();
+            Console.WriteLine($"Settings of {SettingNames.Label(model.Mode)} (not at the driver's default; \"bbfmix settings\" lists all)");
+            Settings(model, all: false);
+        }
+
         Console.WriteLine();
         Console.WriteLine("Output levels");
         foreach (var pair in Channels.AllPairs)
@@ -80,6 +87,32 @@ internal static class Dump
             {
                 var pan = double.IsNegativeInfinity(mix.LevelDb) ? "" : Levels.FormatPan(mix.Pan);
                 Console.WriteLine($"    {source.Label.PadRight(width)} {source.Key,-10} {Levels.FormatDb(mix.LevelDb),9}  {pan}");
+            }
+        }
+    }
+
+    /// <summary>The mode's own settings by group: all of them, or those away from the driver's default.</summary>
+    public static void Settings(IMixerDevice model, bool all)
+    {
+        var rows = model.Settings
+            .Select(setting => (setting, raw: model.GetSetting(setting)))
+            .Where(x => all || x.raw != x.setting.Default)
+            .ToList();
+        if (rows.Count == 0)
+        {
+            Console.WriteLine("  (all at the driver's defaults)");
+            return;
+        }
+
+        var keyWidth = rows.Max(r => r.setting.Key.Length) + 1;
+        var labelWidth = rows.Max(r => r.setting.Label.Length) + 2;
+        foreach (var group in rows.GroupBy(r => r.setting.Group))
+        {
+            Console.WriteLine($"  {group.Key}");
+            foreach (var (setting, raw) in group)
+            {
+                var line = $"    {setting.Key.PadRight(keyWidth)} {(setting.Label + (setting.Unverified ? " *" : "")).PadRight(labelWidth)} {setting.Format(raw),-12}";
+                Console.WriteLine(all ? $"{line} {setting.Range}" : line.TrimEnd());
             }
         }
     }

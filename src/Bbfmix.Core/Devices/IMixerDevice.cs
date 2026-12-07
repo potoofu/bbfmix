@@ -89,6 +89,17 @@ public interface IMixerDevice
     void SetSwitch(DeviceSwitch setting, bool on);
 
     /// <summary>
+    /// The settings this mode has beyond the ones above, such as PC mode's EQ, width and DIM, in
+    /// the order to show them. Empty in class-compliant mode.
+    /// </summary>
+    IReadOnlyList<DeviceSetting> Settings { get; }
+
+    /// <summary>The raw value of one of <see cref="Settings"/>.</summary>
+    long GetSetting(DeviceSetting setting);
+
+    void SetSetting(DeviceSetting setting, long raw);
+
+    /// <summary>
     /// A control's value in words: "-12.0 dB (raw 8231)", "on", "+4dBu". <paramref name="brief"/>
     /// leaves out the raw value and notes.
     /// </summary>

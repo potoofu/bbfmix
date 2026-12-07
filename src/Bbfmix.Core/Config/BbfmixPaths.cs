@@ -16,6 +16,9 @@ public sealed record BbfmixPaths(string ConfigDir, string StateDir)
 
     public string FakeMixerFile => Path.Combine(StateDir, "fake-mixer.json");
 
+    /// <summary>The simulated Babyface in PC mode (<c>--fake-pc</c>): controls that differ from the driver's defaults.</summary>
+    public string FakePcMixerFile => Path.Combine(StateDir, "fake-mixer-pc.json");
+
     /// <summary><c>$XDG_CONFIG_HOME/bbfmix</c> and <c>$XDG_STATE_HOME/bbfmix</c>, with the usual fallbacks.</summary>
     public static BbfmixPaths FromEnvironment()
     {

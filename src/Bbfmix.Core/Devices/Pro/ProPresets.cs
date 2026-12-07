@@ -9,8 +9,8 @@ public static class ProPresets
 {
     /// <summary>
     /// The values this preset decides, per control and value (null: left as it is). The whole
-    /// matrix, 48V, PAD, sensitivity, clock and optical format, and the listed gains and output
-    /// levels. Sources PC mode doesn't have (single playback channels, S/PDIF L alone) are ignored.
+    /// matrix, 48V, PAD, sensitivity, clock and optical format, PC mode's own settings (those not
+    /// listed get the driver's default), and the listed gains and output levels. Sources PC mode doesn't have (single playback channels, S/PDIF L alone) are ignored.
     /// </summary>
     public static IReadOnlyDictionary<ControlId, long?[]> TargetValues(Preset preset)
     {
@@ -50,6 +50,22 @@ public static class ProPresets
         values[ProControls.InstrumentRefLevel] = refLevel;
         values[ProControls.ClockSource] = [preset.Device.Clock == ClockSource.Internal ? 0 : 1];
         values[ProControls.OpticalOutFormat] = [preset.Device.SpdifOptical ? 1 : 0];
+
+        foreach (var key in preset.Settings.Keys.Where(k => !ProSettings.All.Any(s => s.Key == k)))
+        {
+            throw new MixerException($"The preset has a setting \"{key}\" that PC mode doesn't have");
+        }
+
+        foreach (var setting in ProSettings.All)
+        {
+            var raw = setting.Default;
+            if (preset.Settings.TryGetValue(setting.Key, out var text) && !setting.TryParse(text, out raw))
+            {
+                throw new MixerException($"The preset's {setting.Key} = \"{text}\" is not a value it can have ({setting.Range})");
+            }
+
+            values[setting.Control] = [raw];
+        }
 
         foreach (var (output, db) in preset.OutputLevels)
         {
