@@ -445,19 +445,19 @@ Only read: nothing was written to the unit in PC mode.
   while it was still running, so systemd merged that start and nothing
   applied the preset. Here the unit then reset by itself (stream errors
   −71, disconnect, re-enumeration about 10 s after the plug-in), which
-  started the service again and applied `pc-default`. Since then the
+  started the service again and applied the PC-mode preset. Since then the
   service's preset step waits up to 10 s for a Babyface card. Whether the
   extra reset happens on every replug is unknown.
 - **Suspend (S3)**: on resume the USB bus was reset ("reset high-speed USB
   device"), no new device, so no udev add and the service didn't run. The
-  driver kept the mix (it still matched `pc-default`), and audio came back in
-  stereo.
+  driver kept the mix (it still matched the applied preset), and audio
+  came back in stereo.
 - **Second replug in PC mode** (with the card wait installed): the unit came
   up straight as `3fc0`, with no class-compliant flash and no extra reset;
-  the service applied `pc-default` within 2 s. So the flash doesn't happen
+  the service applied the PC-mode preset within 2 s. So the flash doesn't happen
   on every replug, and the wait wasn't needed this time.
-- **Switch back to class-compliant mode**: the service applied `default`
-  (288 controls), `pw follow` moved the file back to the `-00` nodes and
-  restarted PipeWire; the user heard stereo on the phones (desktop on PCM
-  PH3/PH4).
+- **Switch back to class-compliant mode**: the service applied the
+  class-compliant preset, `pw follow` moved the file back to the `-00`
+  nodes and restarted PipeWire, and a sink on PCM PH3/PH4 played in stereo
+  on the phones.
 
