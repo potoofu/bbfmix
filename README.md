@@ -4,9 +4,10 @@
 
 A terminal mixer and routing tool for the RME Babyface Pro (FS) on Linux.
 
-The Babyface runs in class-compliant mode on Linux, and the kernel exposes its
-hardware mixer as ALSA controls. bbfmix gives that mixer a usable interface,
-like a small TotalMix in the terminal:
+The Babyface's hardware mixer shows up on Linux as ALSA controls: from the
+kernel in class-compliant mode, or from an extra driver in RME's PC mode (see
+[USB modes](#usb-modes)). bbfmix gives that mixer a usable interface, like a
+small TotalMix in the terminal:
 
 - **Mixer:** routes, levels, pan, mute and solo per output pair; input gain,
   48V, PAD and line sensitivity. Keyboard and mouse.
@@ -29,7 +30,8 @@ scripts.
 ## Requirements
 
 - Linux with kernel 5.10 or newer (the `snd-usb-audio` Babyface mixer support).
-- An RME Babyface Pro or Babyface Pro FS in class-compliant mode.
+- An RME Babyface Pro or Babyface Pro FS, in class-compliant mode (nothing
+  else needed) or in PC mode (needs the `snd-usb-babyface-pro` driver).
 - For the PipeWire part: PipeWire with WirePlumber, and the Babyface in the
   **Pro Audio** profile (pick it in pavucontrol). `bbfmix pw status` checks it.
 - For hotplug: systemd (user services and udev).
@@ -96,7 +98,48 @@ Use `-r linux-arm64` on ARM.
    `n` or an input with `N`, pick its channels, write with `w` and let bbfmix
    restart PipeWire.
 
-The screens: `M` mixer, `R` routing, `S` setup.
+The screens: `M` mixer, `R` routing, `S` setup, and `D` DSP in PC mode.
+
+## USB modes
+
+The Babyface has two USB modes, and bbfmix works in both. The mode is chosen on
+the unit, not in software: unplug the USB cable, hold SELECT and DIM, plug it
+back in, and let go once it has started. The same switches back.
+
+| | Class-compliant mode | PC mode |
+|---|---|---|
+| USB id | `2a39:3fb0` | `2a39:3fc0` |
+| Driver | `snd-usb-audio`, in the kernel | [`snd-usb-babyface-pro`](https://github.com/ismail-bahloul/babyface-pro-linux), out of tree (AUR: `snd-usb-babyface-pro-dkms`) |
+| Channels | 12 in, 12 out | 14 in, 14 out (13/14: the FX bus) |
+| Mixing | every channel on its own, with pan | analog inputs mono; digital inputs and playback as stereo pairs with a balance |
+| Extras | none | EQ and low cut on the four analog inputs, trim, phase, width, DIM, mono, Main Out, cue, loopback (DSP screen, `bbfmix settings`) |
+| Quirks | a kernel bug can break a route until replug (bbfmix avoids it) | none known |
+
+`bbfmix mode` shows the unit's mode, whether the PC-mode driver is installed
+and loaded, and how to install it, switch, and undo both; `w` on the Setup
+screen shows the same. bbfmix never installs anything or runs `sudo` itself.
+
+What changes with the mode:
+
+- **What you hear.** When the PC-mode driver loads, it sets its own mix (every
+  playback pair into every output). If you have saved a preset in PC mode,
+  the hotplug service applies it on plug-in.
+- **Presets** record the mode they were saved in, and each mode has its own
+  active preset. A preset from the other mode is translated where that is
+  exact (a left channel panned fully left plus its right channel panned fully
+  right becomes a stereo pair, and back). If parts of it can't be translated,
+  `preset apply` lists them and refuses unless you add `--other-mode`.
+- **PipeWire** node names differ between the modes. In PC mode, pick the
+  **Pro Audio** profile for the Babyface once. The virtual devices wait for
+  the Babyface's nodes instead of falling back to other devices. After a
+  switch, the hotplug service moves the generated file to the new nodes and
+  restarts PipeWire (`bbfmix pw follow` does the same by hand).
+- **A running mixer** follows the switch: it starts again for the new mode.
+
+PC mode in bbfmix is new: it is tested on one unit, and some of the EQ's
+units come from the driver's ranges rather than from listening (bbfmix marks
+them with `*`). `--fake-pc` runs any command against a simulated unit in PC
+mode.
 
 ## Command line
 
@@ -124,7 +167,10 @@ command against a simulated Babyface, which is handy for trying things out.
 
 - Levels above 0 dB need `--allow-boost`.
 - In the mixer, 48V asks before it turns on.
-- Front-panel changes (knob, gains) can't be seen from Linux. bbfmix shows
+- Switching the unit to PC mode changes what you hear (see above). Turn the
+  volume down first.
+- Front-panel changes (knob, gains) can't be seen from Linux in
+  class-compliant mode (in PC mode, not checked yet). bbfmix shows
   them as unknown until you set them in bbfmix.
 
 ## Files

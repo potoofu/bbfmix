@@ -503,7 +503,10 @@ Steps:
       switch back all work; the TUI now follows a mode switch. Still to do:
       the PC-only controls once bbfmix has them, suspend, capture order, and the
       regenerated PipeWire file in both modes (with a replug).
-- [ ] README: the two modes, what each gives, and how to switch.
+- [x] README: the two modes, what each gives, and how to switch.
+      Done 2026-12-07: a "USB modes" section (table of both modes, how to
+      switch, what changes for presets, PipeWire, hotplug and a running
+      mixer), the requirements, and a safety line.
 
 ## Open questions
 
