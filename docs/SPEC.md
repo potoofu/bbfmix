@@ -448,10 +448,22 @@ Steps:
       `preset apply` refuses unless `--other-mode`, the mixer refuses, and
       the hotplug path (`--active`) leaves the mixer alone. Each mode has
       its own active preset (`active_preset`, `active_preset_pc`).
-- [ ] Hotplug: the udev rule and service also match `2a39:3fc0`. The driver
+- [x] Hotplug: the udev rule and service also match `2a39:3fc0`. The driver
       restores its own mixer across re-probe and resume; decide whether
       bbfmix still applies the preset there, and check what the unit does
       standalone after a host suspend.
+      Done 2026-12-07 (not yet tried on hardware): the rule matches both
+      product ids. The service applies the active preset of the card's
+      mode, because on plug-in the driver loads its own default mix (seen:
+      every playback pair into every output); with no active preset for PC
+      mode it does nothing. Resume normally doesn't trigger udev "add"
+      (unverified; a USB reset on resume would), so the
+      driver's own restore is left alone there. Then `bbfmix pw follow`
+      moves the PipeWire file to the nodes of the mode the unit came back
+      in (only the node names change) and restarts PipeWire; it does
+      nothing when the file already matches. The preset step has systemd's
+      `-` prefix so a preset that can't be applied doesn't stop it. Still
+      open, on hardware: suspend, and the whole path after a switch.
 - [x] PipeWire profile: the channel layout in PC mode (the driver's capture
       order is AN1-4, AS1/2, ADAT3-8), so virtual devices map to the right
       channels in both modes. The playback order is checked by ear. The

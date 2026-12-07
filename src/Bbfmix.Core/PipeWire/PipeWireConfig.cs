@@ -166,6 +166,12 @@ public static class PipeWireConfig
         return line?[NodesLine.Length..].Split(", ") is [var playback, var capture] ? new BabyfaceNodes(playback, capture.TrimEnd('\r')) : null;
     }
 
+    /// <summary>A generated file with its Babyface node names replaced, and nothing else changed.</summary>
+    public static string Retarget(string fileText, BabyfaceNodes from, BabyfaceNodes to) => fileText
+        .Replace(Q(from.Playback), Q(to.Playback), StringComparison.Ordinal)
+        .Replace(Q(from.Capture), Q(to.Capture), StringComparison.Ordinal)
+        .Replace($"{NodesLine}{from.Playback}, {from.Capture}", $"{NodesLine}{to.Playback}, {to.Capture}", StringComparison.Ordinal);
+
     private static IEnumerable<(string, string)> Priority(bool isDefault) =>
         isDefault ? [("priority.session", DefaultPriority.ToString(CultureInfo.InvariantCulture))] : [];
 

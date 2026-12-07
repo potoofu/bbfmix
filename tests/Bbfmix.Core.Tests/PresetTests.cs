@@ -300,8 +300,14 @@ public sealed class PresetTests : IDisposable
     [Fact]
     public void Hotplug_files()
     {
-        Assert.Contains("ExecStart=/usr/bin/bbfmix preset apply --active --resync --if-present", HotplugFiles.Service("/usr/bin/bbfmix"));
-        Assert.Contains("ATTRS{idVendor}==\"2a39\", ATTRS{idProduct}==\"3fb0\"", HotplugFiles.UdevRule);
+        var service = HotplugFiles.Service("/usr/bin/bbfmix");
+        Assert.Contains("ExecStart=-/usr/bin/bbfmix preset apply --active --resync --if-present", service);
+        Assert.Contains("ExecStart=/usr/bin/bbfmix pw follow --if-present", service); // after the preset
+        Assert.True(service.IndexOf("preset apply", StringComparison.Ordinal) < service.IndexOf("pw follow", StringComparison.Ordinal));
+        Assert.Contains("ATTRS{idVendor}==\"2a39\", ATTRS{idProduct}==\"3fb0\"", HotplugFiles.UdevRule); // class-compliant mode
+        Assert.Contains("ATTRS{idVendor}==\"2a39\", ATTRS{idProduct}==\"3fc0\"", HotplugFiles.UdevRule); // PC mode
+        Assert.Null(HotplugSetup.MissingProgram(service.Replace("/usr/bin/bbfmix", "/bin/sh", StringComparison.Ordinal)));
+        Assert.Equal("/no/such/bbfmix", HotplugSetup.MissingProgram(service.Replace("/usr/bin/bbfmix", "/no/such/bbfmix", StringComparison.Ordinal)));
         Assert.Contains("ENV{SYSTEMD_USER_WANTS}+=\"bbfmix-apply.service\"", HotplugFiles.UdevRule);
         Assert.Equal("/usr/bin/bbfmix", HotplugFiles.QuoteForSystemd("/usr/bin/bbfmix"));
         Assert.Equal("\"/home/a b/100%/bbfmix\"", HotplugFiles.QuoteForSystemd("/home/a b/100%/bbfmix").Replace("%%", "%"));

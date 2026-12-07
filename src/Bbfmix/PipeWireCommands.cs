@@ -19,6 +19,29 @@ internal static class PipeWireCommands
         command.Subcommands.Add(BuildRestart());
         command.Subcommands.Add(BuildDefaults());
         command.Subcommands.Add(BuildStatus());
+        command.Subcommands.Add(BuildFollow());
+        return command;
+    }
+
+    private static Command BuildFollow()
+    {
+        var ifPresent = new Option<bool>("--if-present") { Description = "Exit quietly when the Babyface isn't in PipeWire." };
+        var command = new Command("follow",
+            $"When {PipeWireConfig.FileName} targets the Babyface's nodes in the other USB mode, change it to the current ones and " +
+            "restart PipeWire. Nothing else in the file changes. The hotplug service runs this after a mode switch.")
+        {
+            ifPresent,
+        };
+        command.SetAction(result => Cli.Run(() =>
+        {
+            var follow = PipeWireFollow.Run(new SystemPipeWireHost(), Cli.LoadConfig().PipeWire);
+            if (follow.Outcome == FollowOutcome.NoBabyface && !result.GetValue(ifPresent))
+            {
+                throw new UsageException(follow.Message);
+            }
+
+            Console.WriteLine(follow.Message);
+        }));
         return command;
     }
 

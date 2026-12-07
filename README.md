@@ -12,7 +12,9 @@ like a small TotalMix in the terminal:
   48V, PAD and line sensitivity. Keyboard and mouse.
 - **Presets:** save the whole mixer, apply it again, see what differs.
 - **Hotplug:** the active preset is applied when the Babyface is plugged in and
-  at login, because the device forgets the mixer when it loses power.
+  at login, because the device forgets the mixer when it loses power. Each USB
+  mode has its own active preset, and when the unit comes back in the other
+  mode, the PipeWire file is moved to its nodes (`bbfmix pw follow`).
 - **PipeWire:** virtual outputs and inputs on the Babyface's channels (for
   example "Desktop" on the headphones, or a "Microphone" made of Mic 1 and
   Line 4). bbfmix writes the PipeWire config, restarts PipeWire and sets the
@@ -106,6 +108,7 @@ bbfmix preset apply desktop
 bbfmix pw generate --dry-run        # the PipeWire file and its diff
 bbfmix pw restart                   # restart PipeWire, set the defaults
 bbfmix pw status                    # what of PipeWire is there
+bbfmix pw follow                    # after a mode switch: move the file to the new nodes
 bbfmix mode                         # USB mode (class-compliant or PC mode) and its driver
 ```
 
