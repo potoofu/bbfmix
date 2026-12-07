@@ -242,9 +242,15 @@ services), 2026-12-05.
   loopback with `target.object` is relinked by WirePlumber on its own;
   confirmed with a replug.
 - Loopbacks with `node.dont-fallback = true` were gone after two replugs, while
-  one without it survived. Likely cause, **unverified**: with dont-fallback, a
-  loopback whose target disappears destroys itself. A PipeWire restart brings
-  them back.
+  one without it survived. Cause, from WirePlumber 0.5's
+  `linking/find-defined-target.lua`: a stream with `dont-fallback` whose
+  target is missing is destroyed unless it also has `node.linger = true`;
+  with linger it waits. Checked 2026-12-07 with `pw-loopback` (WirePlumber
+  0.5.19, PipeWire 1.6.12) on nodes that target a missing node: without
+  linger they were gone at once, with linger they stayed unlinked, and one
+  linked as soon as a node of its target's name appeared. **Not yet tried
+  with a replug** of the Babyface. bbfmix's file uses both on the streams to
+  and from the Babyface, so they never fall back to the default devices.
 - A mono feed (`[ MONO ]`) into a stereo loopback is linked to both FL and FR,
   so the upmix works at the graph level.
 - WirePlumber's saved default (`~/.local/state/wireplumber/default-nodes`)
@@ -394,7 +400,9 @@ Only read: nothing was written to the unit in PC mode.
   don't exist, and loopbacks without `node.dont-fallback` linked to the
   default devices instead: the IN3/IN4 loopbacks took the Virtual
   Microphone as input, so Mic 1 was heard on the right side of the phones
-  through the desktop sink. Nothing in the hardware matrix routed it.
+  through the desktop sink. Nothing in the hardware matrix routed it. Fixed in the generator: the streams wait for their node
+  (`node.dont-fallback` + `node.linger`), and bbfmix shows when the file
+  targets the other mode's nodes.
 - bbfmix's udev rule only matches `3fb0`, so nothing was applied in PC
   mode. Switching back to CC mode, the hotplug service applied the preset
   and PipeWire relinked to the `-00` nodes, as after any replug.

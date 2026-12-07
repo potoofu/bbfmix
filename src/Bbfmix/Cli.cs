@@ -153,7 +153,11 @@ internal static class Cli
             backend.StartMonitoring();
             if (notice is not null)
             {
-                session.Notice(notice);
+                // The PipeWire file names the Babyface's nodes, which differ between the modes.
+                routing.Refresh();
+                session.Notice(routing.FileState == GeneratedFileState.OtherNodes
+                    ? notice + $" Its virtual PipeWire devices are silent until {PipeWireConfig.FileName} is written for it: Routing screen, w, then P."
+                    : notice);
             }
 
             return TuiApp.Run(session, routing, IsFake(result) ? null : new HotplugSetup(Paths), backend, Reopen);

@@ -283,6 +283,7 @@ internal sealed partial class MixerView
             _ when _routing.Profile.IsEmpty && !File.Exists(_routing.FilePath) => ($"{unsaved}No virtual devices, so no {file}. n or N adds one.", Color.Gray),
             GeneratedFileState.Missing => ($"{unsaved}{file} is not written yet.", Color.BrightYellow),
             GeneratedFileState.Differs => ($"{unsaved}{file} differs from this: w writes it.", Color.BrightYellow),
+            GeneratedFileState.OtherNodes => ($"⚠ {file} is for the Babyface's other USB mode, so its devices are silent: w writes it for this one, then P.", Color.BrightRed),
             _ when _routing.IsChanged => (unsaved.TrimEnd(), Color.BrightYellow),
             _ => ($"{file} is up to date. ● running in PipeWire  ○ not loaded (P restarts PipeWire)", Color.Gray),
         };
@@ -399,7 +400,7 @@ internal sealed partial class MixerView
         var onDisk = File.Exists(_routing.FilePath) ? File.ReadAllText(_routing.FilePath) : null;
         _fileLines = _routing.Generated is not { } generated
             ? [_routing.Problems is [var problem, ..] ? problem : _routing.NodesProblem ?? "The file can't be generated now."]
-            : _routing.FileState == GeneratedFileState.Differs && onDisk is not null
+            : _routing.FileState is GeneratedFileState.Differs or GeneratedFileState.OtherNodes && onDisk is not null
                 ? ["Changes that w makes to the file (- now, + after):", "", .. LineDiff.Format(LineDiff.Compare(onDisk, generated))]
                 : _routing.Profile.IsEmpty && onDisk is null
                     ? ["No virtual devices, so no file."]
@@ -665,6 +666,7 @@ internal sealed partial class MixerView
             GeneratedFileState.Missing => "not written yet",
             GeneratedFileState.UpToDate => "up to date",
             GeneratedFileState.Differs => "differs from the profile (write it on the Routing screen)",
+            GeneratedFileState.OtherNodes => $"targets {_routing.FileNodes?.Playback}, not this mode's nodes (write it on the Routing screen)",
             GeneratedFileState.Foreign => "not written by bbfmix",
             _ => "unknown",
         }}");

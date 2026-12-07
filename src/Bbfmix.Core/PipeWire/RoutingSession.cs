@@ -18,6 +18,12 @@ public enum GeneratedFileState
     UpToDate,
     Differs,
 
+    /// <summary>
+    /// The file targets other Babyface nodes than the ones in PipeWire: the unit is in the other USB
+    /// mode (or it is another unit). Its devices wait for those nodes, so they are silent.
+    /// </summary>
+    OtherNodes,
+
     /// <summary>A file of that name exists that bbfmix didn't write.</summary>
     Foreign,
 }
@@ -78,6 +84,9 @@ public sealed partial class RoutingSession(IMixerDevice model, PanLaw panLaw, st
 
     public string? Generated { get; private set; }
 
+    /// <summary>The Babyface nodes the file on disk targets; null when there is no generated file.</summary>
+    public BabyfaceNodes? FileNodes { get; private set; }
+
     public string FilePath => Path.Combine(host.ConfigDir, PipeWireConfig.FileName);
 
     /// <summary>Asks PipeWire again and compares the profile with the file on disk.</summary>
@@ -107,10 +116,12 @@ public sealed partial class RoutingSession(IMixerDevice model, PanLaw panLaw, st
         Conflicts = PipeWireSystem.Conflicts(host.ConfigDir, PipeWireSystem.NodeNames(Profile));
         Generated = Nodes is null || Profile.Validate().Count > 0 ? null : PipeWireConfig.Generate(Profile, Nodes);
         var onDisk = File.Exists(FilePath) ? File.ReadAllText(FilePath) : null;
+        FileNodes = onDisk is null ? null : PipeWireConfig.TargetsOf(onDisk);
         FileState = onDisk is not null && !onDisk.StartsWith(PipeWireConfig.Header, StringComparison.Ordinal) ? GeneratedFileState.Foreign
             : Generated is null ? GeneratedFileState.Unknown
             : onDisk is null ? (Profile.IsEmpty ? GeneratedFileState.UpToDate : GeneratedFileState.Missing)
             : onDisk == Generated ? GeneratedFileState.UpToDate
+            : FileNodes is not null && FileNodes != Nodes ? GeneratedFileState.OtherNodes
             : GeneratedFileState.Differs;
     }
 

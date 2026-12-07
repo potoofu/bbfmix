@@ -452,19 +452,31 @@ Steps:
       restores its own mixer across re-probe and resume; decide whether
       bbfmix still applies the preset there, and check what the unit does
       standalone after a host suspend.
-- [ ] PipeWire profile: the channel layout in PC mode (the driver's capture
+- [x] PipeWire profile: the channel layout in PC mode (the driver's capture
       order is AN1-4, AS1/2, ADAT3-8), so virtual devices map to the right
       channels in both modes. The playback order is checked by ear. The
       generated file targets the `-00` nodes, so in PC mode its loopbacks
       fall back to the default devices (seen: Mic 1 on the phones through
       the Virtual Microphone); target the mode's nodes, and don't fall back.
+      Done 2026-12-07 (not yet tried on hardware): the streams to and from
+      the Babyface have `node.dont-fallback` and `node.linger`, so when its
+      nodes are missing (unplugged, another profile, the other mode) they
+      wait silently instead of linking to the default devices. The file
+      names the nodes it targets; the Routing and Setup screens and the
+      mode-switch notice say when they are the other mode's, and `w` then
+      `P` rewrite it for the current one. Writing it by itself on a switch
+      belongs with the hotplug item (the udev rule must match `3fc0`). The
+      capture channels 1 to 12 are in CC order in PC mode too (from the
+      driver's port list; not checked by ear), so the layout needs no
+      change; the FX bus (13/14) isn't offered yet.
 - [ ] With the user, on hardware: ALSA backup, switch to PC mode, install
       the driver, try every new control on unused outputs first, test
       replug and suspend, then switch back to CC mode and check that
       everything there still works. First session 2026-12-07 (hardware.md):
       reading, writes on ADAT 7/8, the TUI, playback order by ear, and the
       switch back all work; the TUI now follows a mode switch. Still to do:
-      the PC-only controls once bbfmix has them, suspend, capture order.
+      the PC-only controls once bbfmix has them, suspend, capture order, and the
+      regenerated PipeWire file in both modes (with a replug).
 - [ ] README: the two modes, what each gives, and how to switch.
 
 ## Open questions

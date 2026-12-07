@@ -436,4 +436,31 @@ public sealed class RoutingSessionTests : IDisposable
         Assert.Single(config.PipeWire.Sinks);
         Assert.Equal(["adat3"], config.Hidden);
     }
+
+    [Fact]
+    public void After_a_mode_switch_the_file_targets_the_other_nodes_until_written_again()
+    {
+        File.WriteAllText(ConfigFile, """
+            [[pipewire.sink]]
+            name = "desktop"
+            playback = ["pcm-an2", "pcm-ph4"]
+            """);
+        var session = NewSession();
+        session.Write();
+        Assert.Equal(GeneratedFileState.UpToDate, session.FileState);
+
+        // In PC mode the Babyface's nodes end in -05 instead of -00.
+        _host.Nodes.Clear();
+        _host.Nodes.AddRange([
+            "alsa_output.usb-RME_Babyface_Pro__0000-05.pro-output-0",
+            "alsa_input.usb-RME_Babyface_Pro__0000-05.pro-input-0",
+        ]);
+        session.Refresh();
+        Assert.Equal(GeneratedFileState.OtherNodes, session.FileState);
+        Assert.EndsWith("-00.pro-output-0", session.FileNodes!.Playback);
+
+        session.Write();
+        Assert.Equal(GeneratedFileState.UpToDate, session.FileState);
+        Assert.Contains("-05.pro-output-0", File.ReadAllText(session.FilePath));
+    }
 }
