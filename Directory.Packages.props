@@ -1,11 +1,15 @@
 <Project>
   <PropertyGroup>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <!-- Lets the versions below also override transitive dependencies. -->
+    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
   </PropertyGroup>
   <ItemGroup>
     <PackageVersion Include="System.CommandLine" Version="3.0.0" />
     <PackageVersion Include="Terminal.Gui" Version="2.6.0" />
     <PackageVersion Include="Tomlyn" Version="2.11.1" />
+    <!-- Transitive via Terminal.Gui; 11.0.0 has CVE-2026-128145 and CVE-2026-136570 (DoS). -->
+    <PackageVersion Include="System.Text.Json" Version="11.0.1" />
     <PackageVersion Include="coverlet.collector" Version="6.0.4" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
     <PackageVersion Include="xunit" Version="2.9.3" />
