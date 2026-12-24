@@ -58,6 +58,36 @@ public static partial class PipeWireSystem
     }
 
     /// <summary>
+    /// The names of a node's input ports in <c>pw-dump</c> output, by channel (AUX0 …). The name is
+    /// <c>playback_AUX2</c>, or <c>playback_PH3</c> with the PC-mode driver's WirePlumber rule
+    /// (<c>node.channel-names</c>), which leaves the channel as it is.
+    /// </summary>
+    public static IReadOnlyDictionary<string, string> InputPortNames(string pwDumpJson, string nodeName)
+    {
+        var ports = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (!NodeIds(pwDumpJson).TryGetValue(nodeName, out var node))
+        {
+            return ports;
+        }
+
+        using var doc = JsonDocument.Parse(pwDumpJson);
+        foreach (var item in doc.RootElement.EnumerateArray())
+        {
+            if (item.TryGetProperty("type", out var type) && type.GetString() == "PipeWire:Interface:Port"
+                && item.TryGetProperty("info", out var info) && info.TryGetProperty("props", out var props)
+                && props.TryGetProperty("node.id", out var id) && id.TryGetInt32(out var nodeId) && nodeId == node
+                && props.TryGetProperty("port.direction", out var direction) && direction.GetString() == "in"
+                && props.TryGetProperty("audio.channel", out var channel) && channel.GetString() is { } channelName
+                && props.TryGetProperty("port.name", out var name) && name.GetString() is { } portName)
+            {
+                ports[channelName] = portName;
+            }
+        }
+
+        return ports;
+    }
+
+    /// <summary>
     /// Finds the Babyface's playback and capture nodes in <c>pw-dump</c> output. They must be in the
     /// "Pro Audio" profile, where the 12 channels are AUX0 .. AUX11; other profiles have fewer and
     /// differently named channels.

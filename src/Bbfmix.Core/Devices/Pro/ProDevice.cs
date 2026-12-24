@@ -191,7 +191,8 @@ public sealed class ProDevice(IMixerBackend backend) : IMixerDevice
         ? ProControls.OpticalOutFormat
         : throw new MixerException($"{SettingNames.Label(setting)} doesn't exist in PC mode");
 
-    public IReadOnlyList<DeviceSetting> Settings => ProSettings.All;
+    /// <summary>The settings whose control this driver version has.</summary>
+    public IReadOnlyList<DeviceSetting> Settings { get; } = [.. ProSettings.All.Where(s => backend.HasControl(s.Control))];
 
     public long GetSetting(DeviceSetting setting) => Backend.Read(setting.Control);
 

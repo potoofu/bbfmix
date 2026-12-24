@@ -329,7 +329,8 @@ Only read: nothing was written to the unit in PC mode.
   bbfmix's udev rule only matches `3fb0`, so nothing ran in PC mode.
 - **240 controls** (the driver's docs say 124: out of date). The full list,
   with ranges, choice lists, dB scales and the values on load, is
-  `src/Bbfmix.Core/Devices/Pro/pc-mode-controls.txt`.
+  `src/Bbfmix.Core/Devices/Pro/pc-mode-controls.txt` (now that of 0.2.13,
+  see "Driver 0.2.13" below).
 - **Names are not unique: a control is its name and index.** The matrix and
   the output masters are all "… Playback Volume", and per-source controls
   keep the source's number as index (`AN2 Phase Switch` is index 1).
@@ -461,3 +462,57 @@ Only read: nothing was written to the unit in PC mode.
   nodes and restarted PipeWire, and a sink on PCM PH3/PH4 played in stereo
   on the phones.
 
+### Driver 0.2.13 (2026-12-24)
+
+Compared with 0.2.8 by reading the controls of the running driver, plus its
+changelog. Only read: nothing was written to the unit.
+
+- **437 controls.** Of 0.2.8's 240, 239 have the same name, index, type,
+  count, range and choices. One is gone: `MS Processor Switch`. bbfmix 0.2.1
+  needs it, so with 0.2.13 every preset apply (also on plug-in), `preset diff`
+  and the mixer fail with `Unknown control "MS Processor Switch"`.
+- **M/S** is now one switch per pair (`AN1/2 MS Processor Switch`, `AN3/4 …`,
+  each stereo source) and decodes the pair as mid and side. According to the
+  changelog the old global switch only muted AN2 in two mixes. bbfmix's `ms`
+  setting uses the AN1/2 one, and does not exist on older drivers.
+- **Settings the driver has no control for** are left out by bbfmix since
+  then (with a warning in the log if the preset lists one), instead of failing
+  the whole preset.
+- **New, not used by bbfmix:** EQ and low cut on the digital inputs
+  (`AS1/2 EQ …`) and on all outputs (`PH3/4 Output EQ …`), with a left and a
+  right value; `Phase Switch` and `Trim Volume` on every source;
+  `Output Phase Switch` and `Output No Trim Switch`; `AN1/2 Width`,
+  `AN3/4 Width`; `FX Send Stereo Switch` for the two analog pairs. bbfmix's
+  presets neither save nor reset these.
+- **From the changelog, not checked here (unverified):** the unit runs at most
+  21 mono EQs up to 48 kHz, 10 up to 96 kHz and 5 above, and switching on one
+  more fails with "no space left on device". `Phase Switch` on AN1 to AN4 now
+  inverts both sides of the mixes (before, only the left). The low cut now
+  follows the sample rate (it was 2 to 4 times too high above 48 kHz).
+
+### Driver 0.2.14 and its WirePlumber rule (2026-12-24)
+
+Read from its source and changelog; **not installed here yet**. The kernel
+module is that of 0.2.13. The AUR package adds
+`/usr/share/wireplumber/wireplumber.conf.d/51-rme-babyface-pro.conf`, which
+applies to PC mode only (it matches `alsa.driver_name`):
+
+- **Port names:** on the Pro Audio profile `playback_AUX2` becomes
+  `playback_PH3`, `capture_AUX2` becomes `capture_AN3` (bbfmix's IN3), and
+  channels 13/14 are `FX_L` and `FX_R`. Only the port name changes:
+  `audio.position` and each port's `audio.channel` stay AUX0 to AUX13. Class-compliant
+  mode keeps the AUX names.
+- **bbfmix's generated file still links correctly.** It selects channels by
+  `audio.position`. Checked with a separate PipeWire 1.6.12 and WirePlumber
+  0.5.21 without hardware: null sinks with the Babyface's node names and the
+  rule's `node.channel-names`; `bbfmix.output.out:output_AUX2` was linked to
+  `playback_PH3`, and the inputs likewise. **Unverified** on the unit.
+- Connections made by port name (`pw-link` scripts, saved patchbay or DAW
+  sessions) must be made again.
+- **Latency:** `node.latency = 256/48000`, a request: the graph runs at 256
+  frames (5.3 ms) while the Babyface is in use, not at PipeWire's default of
+  1024 (21 ms), unless an application asks for less. **Unverified** here.
+- The sample rates are limited to the nine the driver has, and both nodes are
+  described as "Babyface Pro FS". bbfmix finds them by `node.name`, which
+  stays the same.
+- It doesn't choose the Pro Audio profile; that still has to be set.

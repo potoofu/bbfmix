@@ -10,9 +10,10 @@ public static class ProPresets
     /// <summary>
     /// The values this preset decides, per control and value (null: left as it is). The whole
     /// matrix, 48V, PAD, sensitivity, clock and optical format, PC mode's own settings (those not
-    /// listed get the driver's default), and the listed gains and output levels. Sources PC mode doesn't have (single playback channels, S/PDIF L alone) are ignored.
+    /// listed get the driver's default), and the listed gains and output levels. Sources PC mode doesn't have (single playback channels,
+    /// S/PDIF L alone) are ignored, and so are settings this driver version has no control for.
     /// </summary>
-    public static IReadOnlyDictionary<ControlId, long?[]> TargetValues(Preset preset)
+    public static IReadOnlyDictionary<ControlId, long?[]> TargetValues(ProDevice device, Preset preset)
     {
         var values = new Dictionary<ControlId, long?[]>();
         foreach (var pair in Channels.AllPairs)
@@ -56,7 +57,7 @@ public static class ProPresets
             throw new MixerException($"The preset has a setting \"{key}\" that PC mode doesn't have");
         }
 
-        foreach (var setting in ProSettings.All)
+        foreach (var setting in device.Settings)
         {
             var raw = setting.Default;
             if (preset.Settings.TryGetValue(setting.Key, out var text) && !setting.TryParse(text, out raw))
@@ -80,7 +81,7 @@ public static class ProPresets
     public static IReadOnlyList<ControlChange> Diff(ProDevice device, Preset preset)
     {
         var changes = new List<ControlChange>();
-        foreach (var (id, targets) in TargetValues(preset).OrderBy(kv => kv.Key.Name, StringComparer.Ordinal).ThenBy(kv => kv.Key.Index))
+        foreach (var (id, targets) in TargetValues(device, preset).OrderBy(kv => kv.Key.Name, StringComparer.Ordinal).ThenBy(kv => kv.Key.Index))
         {
             var current = device.Backend.ReadValues(id);
             for (var i = 0; i < targets.Length; i++)
@@ -108,7 +109,13 @@ public static class ProPresets
     {
         var written = 0;
         using var batch = Log.Batch();
-        foreach (var (id, targets) in TargetValues(preset))
+        var values = TargetValues(device, preset);
+        foreach (var key in preset.Settings.Keys.Where(k => !device.Settings.Any(s => s.Key == k)))
+        {
+            Log.Warning($"The preset's setting \"{key}\" is left out: this driver version has no control for it");
+        }
+
+        foreach (var (id, targets) in values)
         {
             var current = device.Backend.ReadValues(id);
             var next = current.Select((value, i) => targets[i] ?? value).ToArray();

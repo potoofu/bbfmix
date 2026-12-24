@@ -99,6 +99,23 @@ public sealed class ProSettingsTests
     }
 
     [Fact]
+    public void A_setting_the_driver_has_no_control_for_is_left_out_and_the_rest_still_applies()
+    {
+        // Driver 0.2.13 replaced "MS Processor Switch", which made every preset fail; before it, AN1/2 had none.
+        var table = string.Join('\n', ProControls.Table().Split('\n').Where(l => !l.Contains("|AN1/2 MS Processor Switch|", StringComparison.Ordinal)));
+        var device = new ProDevice(new TableMixerBackend(table, "BabyfacePro", "Babyface Pro (older driver)"));
+        Assert.Equal(ProSettings.All.Count - 1, device.Settings.Count);
+        Assert.DoesNotContain(device.Settings, s => s.Key == "ms");
+
+        var preset = new Preset { Mode = DeviceMode.Pro, Settings = new Dictionary<string, string> { ["ms"] = "on", ["dim"] = "on" } };
+        Assert.Contains(device.Diff(preset), c => c.Control == "Dim Switch");
+        device.Apply(preset, resync: false);
+        Assert.Equal(1, device.GetSetting(Get("dim")));
+        Assert.Empty(device.Diff(preset));
+        Assert.Empty(Preset.Capture(device, PanLaw.ConstantPower).Settings.Keys.Except(["dim"]));
+    }
+
+    [Fact]
     public void Class_compliant_mode_has_none()
     {
         using var backend = new FakeMixerBackend();

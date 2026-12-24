@@ -131,6 +131,11 @@ In PipeWire (with the Babyface in the **Pro Audio** profile) the channels
 are only numbered `AUX0` and up. That is why bbfmix makes virtual devices with
 readable names on top of them.
 
+In PC mode, the driver package from 0.2.14 on names the ports after the
+channels (`playback_PH3` instead of `playback_AUX2`; IN3 and IN4 are `AN3` and
+`AN4` there, and bbfmix accepts `an3` and `an4` too). bbfmix's virtual devices
+work with either, and the routing screen shows the port names in use.
+
 ### 1. The mixer
 
 Route each playback pair to its output, left to left and right to right:

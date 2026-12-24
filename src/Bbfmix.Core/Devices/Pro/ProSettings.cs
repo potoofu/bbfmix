@@ -5,8 +5,12 @@ namespace Bbfmix.Core.Devices.Pro;
 /// <summary>
 /// The settings PC mode has beyond routes, levels and the input basics: per analog input trim,
 /// phase, EQ and low cut; width of the stereo sources; loopback of the output pairs; DIM, mono,
-/// Main Out and cue. The controls, ranges and defaults are those of driver 0.2.8
+/// Main Out and cue. The controls, ranges and defaults are those of driver 0.2.13
 /// (<c>pc-mode-controls.txt</c>, checked by ProSettingsTests).
+/// <para>
+/// The driver is young and its controls still change between versions, so a card may lack some of
+/// these: <see cref="ProDevice.Settings"/> has only those it has.
+/// </para>
 /// <para>
 /// Left out: the FX bus (sends and returns have no reverb or echo controls in the driver),
 /// Stereo Split (it would break mixing playback as pairs), Varispeed (it changes the sample rate),
@@ -61,7 +65,9 @@ public static class ProSettings
         }
 
         all.Add(Switch("an12-link", AnalogInputs, "AN1/2 linked as a stereo pair", "AN1/2 Link Switch"));
-        all.Add(Switch("ms", AnalogInputs, "M/S processing", "MS Processor Switch"));
+        // Since driver 0.2.13. The global "MS Processor Switch" before it only muted AN2 in two mixes,
+        // so it is not used as a stand-in on older drivers.
+        all.Add(Switch("ms", AnalogInputs, "AN1/2 decoded as mid and side (M/S)", "AN1/2 MS Processor Switch"));
         all.Add(Switch("an1-to-an2", AnalogInputs, "AN1 also on AN2 (AN 1>2)", "AN 1>2 Switch"));
         all.Add(Switch("eq-for-record", AnalogInputs, "EQ also on the recorded signal", "EQ for Record Switch", 1));
 

@@ -42,6 +42,9 @@ public sealed class RoutingSessionTests : IDisposable
 
         public bool WirePlumber { get; set; } = true;
 
+        /// <summary>Ports as (index in <see cref="Nodes"/>, direction, channel, name).</summary>
+        public List<(int Node, string Direction, string Channel, string Name)> Ports { get; } = [];
+
         /// <summary>Leaves the Babyface's nodes out of the dump until this many pauses have passed, as WirePlumber adds them late.</summary>
         public int BabyfaceAfterPauses { get; set; }
 
@@ -61,6 +64,8 @@ public sealed class RoutingSessionTests : IDisposable
 
         public string Dump() => "[" + string.Join(",", Nodes.Where(n => Pauses >= BabyfaceAfterPauses || !n.StartsWith("alsa_", StringComparison.Ordinal)).Select((n, i) =>
             $$$"""{"id": {{{i}}}, "type": "PipeWire:Interface:Node", "info": {"props": {"node.name": "{{{n}}}"} } }""")
+            .Concat(Ports.Select((p, i) =>
+            $$$"""{"id": {{{200 + i}}}, "type": "PipeWire:Interface:Port", "info": {"props": {"node.id": {{{p.Node}}}, "port.direction": "{{{p.Direction}}}", "audio.channel": "{{{p.Channel}}}", "port.name": "{{{p.Name}}}"} } }"""))
             .Concat(WirePlumber ? ["""{"id": 99, "type": "PipeWire:Interface:Client", "info": {"props": {"application.name": "WirePlumber", "application.process.binary": "wireplumber"} } }"""] : [])) + "]";
 
         public IReadOnlyList<string> RunningServices() => Services;
@@ -229,6 +234,18 @@ public sealed class RoutingSessionTests : IDisposable
         var chain = session.MixerChain(session.CurrentSink!);
         Assert.Equal("PCM AN2 (AUX1) → Phones 0.0 dB L100", chain[0]);
         Assert.Equal("PCM PH4 (AUX3) → not routed in the mixer", chain[1]);
+
+        // With the ports there, their names: numbered, or after the channels with the PC-mode driver's
+        // WirePlumber rule. Monitor ports and other nodes' ports carry the same channels.
+        _host.Ports.AddRange([(0, "in", "AUX1", "playback_AUX1"), (0, "in", "AUX3", "playback_PH4"), (0, "out", "AUX3", "monitor_PH4"), (1, "in", "AUX1", "other")]);
+        session.Refresh();
+        chain = session.MixerChain(session.CurrentSink!);
+        Assert.StartsWith("PCM AN2 (playback_AUX1) → ", chain[0]);
+        Assert.StartsWith("PCM PH4 (playback_PH4) → ", chain[1]);
+
+        _host.Nodes.Clear();
+        session.Refresh();
+        Assert.StartsWith("PCM PH4 (AUX3) → ", session.MixerChain(session.CurrentSink!)[1]);
     }
 
     [Fact]

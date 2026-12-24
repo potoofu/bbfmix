@@ -180,6 +180,8 @@ public static class Channels
         ["xlr2"] = Input.AN2,
         ["line3"] = Input.IN3,
         ["line4"] = Input.IN4,
+        ["an3"] = Input.IN3, // the PC-mode driver's names, also in its PipeWire port names
+        ["an4"] = Input.IN4,
     };
 
     private static readonly Dictionary<string, OutputPair> _pairAliases = new(StringComparer.OrdinalIgnoreCase)
@@ -201,7 +203,7 @@ public static class Channels
         ["adat7/8"] = OutputPair.Adat78,
     };
 
-    /// <summary>Parses an input: <c>an1</c>, <c>mic1</c>, <c>xlr1</c>, <c>in4</c>, <c>line4</c>, <c>as1</c>, <c>adat3</c>.</summary>
+    /// <summary>Parses an input: <c>an1</c>, <c>mic1</c>, <c>xlr1</c>, <c>in4</c>, <c>line4</c>, <c>an4</c>, <c>as1</c>, <c>adat3</c>.</summary>
     public static bool TryParseInput(string text, out Input input)
     {
         if (_inputAliases.TryGetValue(text, out input))

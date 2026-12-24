@@ -410,6 +410,8 @@ Steps:
       version: names may change before mainline. Done 2026-12-07 with the
       driver 0.2.8: 240 controls in `Devices/Pro/pc-mode-controls.txt`,
       notes in hardware.md. Controls are identified by name and index.
+      Updated 2026-12-24 to driver 0.2.13 (437 controls); settings whose
+      control a driver version lacks are left out instead of failing.
 - [x] Device layer: detect the mode from the USB ID and the card's
       controls. A second model next to the class-compliant one for the driver's
       controls (its own names, scales and crosspoint law: the driver puts

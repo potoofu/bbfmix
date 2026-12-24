@@ -19,6 +19,18 @@ public class ChannelsTests
         Assert.Equal(expected, input);
     }
 
+    [Fact]
+    public void The_pc_mode_drivers_names_of_the_line_inputs_are_accepted_but_not_as_outputs()
+    {
+        Assert.True(Channels.TryParseSource("AN3", out var source));
+        Assert.Equal(Source.FromInput(Input.IN3), source);
+        Assert.Equal("in3", source.Key);
+        Assert.True(Channels.TryParseInput("an4", out var input));
+        Assert.Equal(Input.IN4, input);
+        Assert.False(Channels.TryParseSource("pcm-an3", out _));
+        Assert.False(Channels.TryParseOutput("an3", out _));
+    }
+
     [Theory]
     [InlineData("3")]
     [InlineData("ph3")]

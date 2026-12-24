@@ -78,6 +78,9 @@ public sealed partial class RoutingSession(IMixerDevice model, PanLaw panLaw, st
 
     public IReadOnlySet<string> RunningNodes { get; private set; } = new HashSet<string>();
 
+    /// <summary>The Babyface's playback ports as PipeWire names them, by channel; empty when it isn't there.</summary>
+    private IReadOnlyDictionary<string, string> _playbackPorts = new Dictionary<string, string>();
+
     public IReadOnlyList<(string File, string NodeName)> Conflicts { get; private set; } = [];
 
     public GeneratedFileState FileState { get; private set; }
@@ -98,11 +101,13 @@ public sealed partial class RoutingSession(IMixerDevice model, PanLaw panLaw, st
             dump = host.Dump();
             RunningNodes = PipeWireSystem.RunningNodeNames(dump);
             Nodes = PipeWireSystem.FindBabyface(dump);
+            _playbackPorts = PipeWireSystem.InputPortNames(dump, Nodes.Playback);
             NodesProblem = null;
         }
         catch (Exception ex) when (ex is PipeWireException or IOException or System.Text.Json.JsonException)
         {
             Nodes = null;
+            _playbackPorts = new Dictionary<string, string>();
             NodesProblem = ex.Message;
         }
 
@@ -137,7 +142,8 @@ public sealed partial class RoutingSession(IMixerDevice model, PanLaw panLaw, st
 
     /// <summary>
     /// Where a sink's sound goes in the hardware mixer, one line per playback channel: for example
-    /// "PCM AN2 (AUX1) → Phones 0.0 dB L100", or "… → not routed in the mixer".
+    /// "PCM AN2 (playback_AUX1) → Phones 0.0 dB L100", or "… → not routed in the mixer". The port is
+    /// named as in PipeWire; without the Babyface there, only the channel (AUX1) is known.
     /// </summary>
     public IReadOnlyList<string> MixerChain(VirtualSink sink) =>
     [
@@ -149,7 +155,7 @@ public sealed partial class RoutingSession(IMixerDevice model, PanLaw panLaw, st
                 .Where(m => !double.IsNegativeInfinity(m.Mix.LevelDb))
                 .Select(m => $"{Short(m.Pair)} {Levels.FormatDb(m.Mix.LevelDb)} {Levels.FormatPan(m.Mix.Pan)}")
                 .ToList();
-            return $"{source.Label} ({PipeWireConfig.Aux(output)}) → " + (mixes.Count == 0 ? "not routed in the mixer" : string.Join(", ", mixes));
+            return $"{source.Label} ({_playbackPorts.GetValueOrDefault(PipeWireConfig.Aux(output), PipeWireConfig.Aux(output))}) → " + (mixes.Count == 0 ? "not routed in the mixer" : string.Join(", ", mixes));
         }),
     ];
 

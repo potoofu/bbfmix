@@ -4,7 +4,7 @@ using Bbfmix.Core.Mixer;
 namespace Bbfmix.Core.Devices.Pro;
 
 /// <summary>
-/// The controls of the PC-mode driver snd-usb-babyface-pro (0.2.8), as seen on the device (see
+/// The controls of the PC-mode driver snd-usb-babyface-pro (0.2.13), as seen on the device (see
 /// docs/hardware.md and <c>pc-mode-controls.txt</c>). A control is its name and index: the matrix
 /// and the output masters are all "… Playback Volume". Nothing outside this folder builds them.
 /// </summary>

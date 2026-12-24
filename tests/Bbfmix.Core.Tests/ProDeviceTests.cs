@@ -21,7 +21,7 @@ public sealed class ProDeviceTests
     [Fact]
     public void The_fake_has_every_control_recorded_and_bbfmix_finds_all_it_uses()
     {
-        Assert.Equal(240, _backend.Controls.Count);
+        Assert.Equal(437, _backend.Controls.Count);
         Assert.Empty(_device.MissingControls());
         Assert.Equal(ProControls.Used.Count, _device.ExpectedControlCount);
         Assert.Equal(84 + 6 + 4 + 4 + 3, _device.ExpectedControlCount);
