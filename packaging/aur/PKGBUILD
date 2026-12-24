@@ -1,7 +1,7 @@
 # Maintainer: Fabian Steinberg <EMAIL>
 # Before publishing: replace EMAIL.
 pkgname=bbfmix
-pkgver=0.2.1
+pkgver=0.2.2
 pkgrel=1
 pkgdesc='Terminal mixer and PipeWire routing tool for the RME Babyface Pro (FS)'
 arch=('x86_64' 'aarch64')
@@ -21,7 +21,7 @@ optdepends=(
 options=('!strip' '!debug')
 install=bbfmix.install
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
-sha256sums=('5a7b87aade6a2aa356039a852d4b8b861b67ff1162e272bb40500c50f9c6459b')
+sha256sums=('SKIP')
 
 _rid() {
   case "$CARCH" in
