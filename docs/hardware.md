@@ -540,7 +540,8 @@ Read from its source (diff to 0.2.14) and changelog. The behaviour below is
   0.2.17): with AN1/2 set to Left, as its LED showed, 12 wheel counts took
   `Mic 1 Capture Volume` from 0 to 12 and left the other gains alone; the OUT
   wheel's phones level also showed in its control. Another SELECT
-  press moved the control to Right by itself. **Unverified:** the SET button. With AN1/2's
+  press moved the control to Right by itself. SET (the A button) then
+  switched AN2's 48V on, and its control followed. With AN1/2's
   selection known, the unit's SET button also switches those mics' 48V. bbfmix
   can't prompt when the wheel is turned: `Front Panel Wheel` also counts in OUT
   mode, and no control says which mode the panel is in.
