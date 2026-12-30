@@ -21,7 +21,7 @@ optdepends=(
 options=('!strip' '!debug')
 install=bbfmix.install
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
-sha256sums=('SKIP')
+sha256sums=('3c7e5726a39014f430ac85824572903eb6bca615a3f84bd1633b3721e59f05bb')
 
 _rid() {
   case "$CARCH" in
