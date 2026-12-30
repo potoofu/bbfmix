@@ -23,9 +23,13 @@ public static class ProSettings
     private static readonly string[] Slopes = ["6 dB/oct", "12 dB/oct", "18 dB/oct", "24 dB/oct"];
     private static readonly string[] Pairs = ["AN1/2", "PH3/4", "AS1/2", "ADAT3/4", "ADAT5/6", "ADAT7/8"];
 
+    // The order of the driver's "Front Panel Selection".
+    private static readonly string[] Selections = ["Left", "Right", "Both", "None", "Unknown"];
+
     private static readonly Input[] Analog = [Input.AN1, Input.AN2, Input.IN3, Input.IN4];
 
     public const string Monitor = "Monitor";
+    public const string FrontPanel = "Front panel";
     public const string Width = "Width";
     public const string Loopback = "Loopback";
     public const string AnalogInputs = "Analog inputs";
@@ -41,6 +45,8 @@ public static class ProSettings
             Switch("mono", Monitor, "Main out in mono", "Main Mono Switch"),
             Choice("main-out", Monitor, "Main Out (front-panel knob)", "Main Out", Pairs, 1),
             Choice("cue", Monitor, "Cue (listen to a pair on Main Out)", "Cue", ["Off", .. Pairs], 0),
+            GainWheel("an12-wheel", "AN1/2", 0, "gain wheel and SET (48V) act on", " SET = its 48V."),
+            GainWheel("in34-wheel", "IN3/4", 1, "gain wheel acts on"),
         };
 
         foreach (var input in Analog)
@@ -85,6 +91,18 @@ public static class ProSettings
 
         return all;
     }
+
+    /// <summary>
+    /// Which input of a pair the unit's SELECT button is on. The unit doesn't say, and while the
+    /// driver doesn't know (after a replug), the gain wheel changes nothing. The driver follows
+    /// later SELECT presses by itself. Not in presets: a preset would overwrite what is true now.
+    /// </summary>
+    private static DeviceSetting GainWheel(string key, string pair, int index, string label, string note = "") =>
+        Choice(key, FrontPanel, $"{pair} {label}", new ControlId("Front Panel Selection", index), Selections, 4) with
+        {
+            InPresets = false,
+            Hint = $"Press IN until {pair} lights, then SELECT once: pick what is lit.{note}",
+        };
 
     private static DeviceSetting Switch(string key, string group, string label, ControlId control, long @default = 0) =>
         new(key, group, label, SettingKind.Switch, control, @default);

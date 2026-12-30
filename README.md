@@ -267,6 +267,13 @@ What changes with the mode:
   pairs.
 - **A running mixer** follows the switch: it starts again for the new mode.
 
+- **Gain wheel (PC mode):** if turning it changes nothing, the driver doesn't
+  know which input the unit's SELECT is on, as after a replug. Press IN until
+  the pair is lit, press SELECT once, and set "AN1/2 gain wheel" on the DSP
+  screen (or `bbfmix set an12-wheel left`; `in34-wheel` for IN3/4) to the lit
+  input. From then on the SET button also switches the 48V of the selected
+  mics. Presets don't save this.
+
 PC mode in bbfmix is new: it is tested on one unit. The EQ and low-cut values
 were measured on it; the DIM amount still comes from the driver's range
 rather than from listening (bbfmix marks it with `*`). `--fake-pc` runs any command against a simulated unit in PC
@@ -282,6 +289,7 @@ bbfmix set phones in4 -12 --pan l30 # route Line 4 to the phones
 bbfmix set mic1 48v on
 bbfmix settings                     # PC mode: EQ, low cut, trim, width, DIM, mono, loopback
 bbfmix set an1-eq1-gain +3          # PC mode: one of those
+bbfmix set an12-wheel left          # PC mode: the input SELECT is on, for the gain wheel
 bbfmix preset save desktop
 bbfmix preset apply desktop
 bbfmix pw generate --dry-run        # the PipeWire file and its diff
@@ -301,8 +309,9 @@ command against a simulated Babyface, which is handy for trying things out.
 - Switching the unit to PC mode changes what you hear (see above). Turn the
   volume down first.
 - Front-panel changes (knob, gains) can't be seen from Linux in
-  class-compliant mode (in PC mode, not checked yet). bbfmix shows
-  them as unknown until you set them in bbfmix.
+  class-compliant mode. bbfmix shows them as unknown until you set them in
+  bbfmix. In PC mode, bbfmix sees the volume and gain wheel (see "Gain wheel"
+  above).
 
 ## Files
 

@@ -116,6 +116,33 @@ public sealed class ProSettingsTests
     }
 
     [Fact]
+    public void The_gain_wheel_selection_can_be_set_but_presets_leave_it_alone()
+    {
+        var device = new ProDevice(ProDevice.CreateFake());
+        var before = Preset.Capture(device, PanLaw.ConstantPower);
+        Assert.Equal("Unknown", Get("an12-wheel").Format(device.GetSetting(Get("an12-wheel"))));
+
+        SetRequest.Parse(["an12-wheel", "left"], null, out _)!.For(device).Apply(device, PanLaw.ConstantPower);
+        SetRequest.Parse(["in34-wheel", "both"], null, out _)!.For(device).Apply(device, PanLaw.ConstantPower);
+        Assert.Equal(0, device.Backend.Read(new ControlId("Front Panel Selection", 0)));
+        Assert.Equal(2, device.Backend.Read(new ControlId("Front Panel Selection", 1)));
+        Assert.Equal(4, device.Backend.Read(new ControlId("Front Panel Selection", 2)));
+
+        Assert.Empty(Preset.Capture(device, PanLaw.ConstantPower).Settings);
+        Assert.DoesNotContain(device.Diff(before), c => c.Control.StartsWith("Front Panel", StringComparison.Ordinal));
+        device.Apply(before, resync: true);
+        Assert.Equal(0, device.GetSetting(Get("an12-wheel")));
+        Assert.Throws<MixerException>(() => device.Diff(new Preset
+        {
+            Mode = DeviceMode.Pro,
+            Settings = new Dictionary<string, string> { ["an12-wheel"] = "Left" },
+        }));
+
+        var items = device.Backend.Controls.Single(c => c.Id == Get("an12-wheel").Control).Items;
+        Assert.Equal(items, Get("an12-wheel").Items);
+    }
+
+    [Fact]
     public void Class_compliant_mode_has_none()
     {
         using var backend = new FakeMixerBackend();

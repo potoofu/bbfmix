@@ -106,7 +106,7 @@ internal static class DebugInfoCommand
     {
         using var backend = Cli.OpenBackend(result);
         var model = MixerDevices.For(backend);
-        var status = SyncStatus.Of(SyncMarker.Load(Cli.SyncFileFor(backend)), backend.CardId, backend.Instance);
+        var status = Cli.SyncStatusOf(backend);
         var broken = model.BrokenRoutes();
         return
         [

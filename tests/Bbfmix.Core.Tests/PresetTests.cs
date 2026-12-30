@@ -285,13 +285,15 @@ public sealed class PresetTests : IDisposable
     public void Sync_status_tracks_the_device_instance()
     {
         var path = Path.Combine(_dir.FullName, "state", "sync.json");
-        Assert.Equal(SyncState.Unknown, SyncStatus.Of(SyncMarker.Load(path), "Pro1", "boot/001/007").State);
+        Assert.Equal(SyncState.Unknown, SyncStatus.Of(SyncMarker.Load(path), "Pro1", "boot/001/007", DeviceMode.ClassCompliant).State);
 
         new SyncMarker("Pro1", "boot/001/007", "desktop", DateTimeOffset.Now).Save(path);
         var marker = SyncMarker.Load(path);
-        Assert.Equal(SyncState.Known, SyncStatus.Of(marker, "Pro1", "boot/001/007").State);
-        Assert.Equal(SyncState.Unknown, SyncStatus.Of(marker, "Pro1", "boot/001/008").State); // replugged
-        Assert.Equal(SyncState.Unknown, SyncStatus.Of(marker, "Pro1", "other-boot/001/007").State); // rebooted
+        Assert.Equal(SyncState.Known, SyncStatus.Of(marker, "Pro1", "boot/001/007", DeviceMode.ClassCompliant).State);
+        Assert.Contains("can't be seen", SyncStatus.Of(marker, "Pro1", "boot/001/007", DeviceMode.ClassCompliant).Explanation);
+        Assert.DoesNotContain("can't be seen", SyncStatus.Of(marker, "Pro1", "boot/001/007", DeviceMode.Pro).Explanation);
+        Assert.Equal(SyncState.Unknown, SyncStatus.Of(marker, "Pro1", "boot/001/008", DeviceMode.ClassCompliant).State); // replugged
+        Assert.Equal(SyncState.Unknown, SyncStatus.Of(marker, "Pro1", "other-boot/001/007", DeviceMode.ClassCompliant).State); // rebooted
 
         File.WriteAllText(path, "{ broken");
         Assert.Null(SyncMarker.Load(path));

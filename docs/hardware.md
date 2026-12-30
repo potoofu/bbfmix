@@ -492,8 +492,8 @@ changelog. Only read: nothing was written to the unit.
 
 ### Driver 0.2.14 and its WirePlumber rule (2026-12-24)
 
-Read from its source and changelog; **not installed here yet**. The kernel
-module is that of 0.2.13. The AUR package adds
+Read from its source and changelog; installed here since, and the points marked
+as confirmed were read on the unit on 2026-12-25. The kernel module is that of 0.2.13. The AUR package adds
 `/usr/share/wireplumber/wireplumber.conf.d/51-rme-babyface-pro.conf`, which
 applies to PC mode only (it matches `alsa.driver_name`):
 
@@ -506,13 +506,68 @@ applies to PC mode only (it matches `alsa.driver_name`):
   `audio.position`. Checked with a separate PipeWire 1.6.12 and WirePlumber
   0.5.21 without hardware: null sinks with the Babyface's node names and the
   rule's `node.channel-names`; `bbfmix.output.out:output_AUX2` was linked to
-  `playback_PH3`, and the inputs likewise. **Unverified** on the unit.
+  `playback_PH3`, and the inputs likewise. Confirmed on the unit: the same
+  links there, and AN1, AN3 and AN4 into bbfmix's inputs.
 - Connections made by port name (`pw-link` scripts, saved patchbay or DAW
   sessions) must be made again.
 - **Latency:** `node.latency = 256/48000`, a request: the graph runs at 256
   frames (5.3 ms) while the Babyface is in use, not at PipeWire's default of
-  1024 (21 ms), unless an application asks for less. **Unverified** here.
+  1024 (21 ms), unless an application asks for less. Confirmed: `pw-top` shows
+  256 at 48 kHz on both nodes, with an application asking for 512 connected.
 - The sample rates are limited to the nine the driver has, and both nodes are
   described as "Babyface Pro FS". bbfmix finds them by `node.name`, which
   stays the same.
 - It doesn't choose the Pro Audio profile; that still has to be set.
+
+### Driver 0.2.15 (2026-12-25)
+
+Read from its source (diff to 0.2.14) and changelog. The behaviour below is
+**unverified** on the unit, except where noted.
+
+- **No control was added, removed or changed** (437), and the WirePlumber rule
+  is the same. bbfmix needs no change.
+- **ADAT output levels** no longer also write the front panel's gain registers
+  (0x000A to 0x000D). According to the driver's author, those writes changed no
+  input gain.
+- **Front panel gain wheel:** while `Front Panel Selection` is Unknown for the
+  IN pair shown (index 0 = AN1/2, 1 = IN3/4), as after every plug-in or driver
+  load, turning it no longer changes the gain: the driver puts both gains of the
+  pair back to its control values. Before, the unit changed the gain and the
+  control kept the old value, so bbfmix showed a wrong one. To use the wheel,
+  set `Front Panel Selection` to what the LEDs show; the gain control then
+  follows. bbfmix sets it as `an12-wheel` and `in34-wheel` (DSP screen, `bbfmix
+  set`), never from a preset. Confirmed on the unit (2026-12-30, driver
+  0.2.17): with AN1/2 set to Left, as its LED showed, 12 wheel counts took
+  `Mic 1 Capture Volume` from 0 to 12 and left the other gains alone; the OUT
+  wheel's phones level also showed in its control. Another SELECT
+  press moved the control to Right by itself. **Unverified:** the SET button. With AN1/2's
+  selection known, the unit's SET button also switches those mics' 48V. bbfmix
+  can't prompt when the wheel is turned: `Front Panel Wheel` also counts in OUT
+  mode, and no control says which mode the panel is in.
+
+### Drivers 0.2.16 to 0.2.18, and meters to come (2026-12-30)
+
+Read from the source (diff to 0.2.15) and changelog. 0.2.17 runs here; 0.2.18
+is in the AUR but not installed here. Only read: nothing was written to the
+unit. Except for the first point, all of this is **unverified** on the unit.
+
+- **No control was added, removed or changed.** Checked on the unit with
+  0.2.17: the same 437 controls as `pc-mode-controls.txt`, with the same types,
+  value counts, ranges and choices. In 0.2.18 only the DIM code changed. The
+  WirePlumber rule is the same. bbfmix needs no change.
+- **0.2.16, input gains:** loading the module sets the four gains to what the
+  controls show. Before, the unit could keep an old gain with its control at 0.
+- **0.2.16, failed writes:** the driver writes the control's old value back, so
+  the unit no longer stays half way.
+- **0.2.17, latency:** the round trip through PipeWire at 48 kHz (the driver's
+  figures, digital loopback) falls from 938 to 522 frames at a quantum of 256,
+  490 to 266 at 128, 298 to 154 at 64 and 202 to 90 at 32. The figures for
+  0.2.8 further up no longer hold.
+- **0.2.18:** the unit's DIM LEDs also light when Main Out is not PH3/4.
+- **Level meters** are merged for 0.2.19 (not released yet): `Level Meter Peak`
+  and `Level Meter RMS`, read-only, 40 values each, linear from 0 to 0x7fffff
+  (0 dBFS). Values 0-11 are the inputs, 12-23 the playback channels, 24-25 the
+  FX return, 26-37 the outputs after their faders, 38-39 the FX send. They are
+  volatile, so they must be polled; the driver holds a peak for at least 50 ms.
+  They are on the **PCM** interface, and `AlsaMixerBackend` only takes MIXER
+  controls: bbfmix ignores them until it gets support for them.

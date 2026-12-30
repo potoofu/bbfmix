@@ -1,12 +1,14 @@
 using System.Text.Json;
 using Bbfmix.Core.Config;
+using Bbfmix.Core.Devices;
 
 namespace Bbfmix.Core.Presets;
 
 /// <summary>
 /// Remembers which preset was last applied to which plugged-in device. If the device is still
 /// the same instance (same boot, not unplugged since), the mixer state is known: it is that
-/// preset plus whatever bbfmix changed since. Front-panel changes are never known.
+/// preset plus whatever bbfmix changed since. Front-panel changes are known only in PC mode, whose
+/// driver follows the panel.
 /// </summary>
 public sealed record SyncMarker(string CardId, string Instance, string Preset, DateTimeOffset AppliedAt)
 {
@@ -42,7 +44,7 @@ public enum SyncState
 
 public sealed record SyncStatus(SyncState State, string Explanation)
 {
-    public static SyncStatus Of(SyncMarker? marker, string cardId, string instance)
+    public static SyncStatus Of(SyncMarker? marker, string cardId, string instance, DeviceMode mode)
     {
         if (marker is null)
         {
@@ -56,6 +58,7 @@ public sealed record SyncStatus(SyncState State, string Explanation)
         }
 
         return new SyncStatus(SyncState.Known,
-            $"in sync since preset \"{marker.Preset}\" was applied at {marker.AppliedAt.ToLocalTime():yyyy-MM-dd HH:mm} (front-panel changes can't be seen)");
+            $"in sync since preset \"{marker.Preset}\" was applied at {marker.AppliedAt.ToLocalTime():yyyy-MM-dd HH:mm} " +
+            (mode == DeviceMode.Pro ? "(volume and gain changes on the front panel show here too)" : "(front-panel changes can't be seen)"));
     }
 }

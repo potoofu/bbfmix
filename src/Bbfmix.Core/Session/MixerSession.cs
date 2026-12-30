@@ -804,7 +804,7 @@ public sealed class MixerSession : IDisposable
     private SyncStatus LoadStatus(out SyncMarker? marker)
     {
         marker = SyncMarker.Load(_options.SyncFile);
-        return SyncStatus.Of(marker, Model.Backend.CardId, Model.Backend.Instance);
+        return SyncStatus.Of(marker, Model.Backend.CardId, Model.Backend.Instance, Model.Mode);
     }
 
     /// <summary>Re-reads what depends on the whole mixer, if something changed since the last time.</summary>

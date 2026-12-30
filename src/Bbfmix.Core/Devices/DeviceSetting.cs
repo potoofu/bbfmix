@@ -53,6 +53,15 @@ public sealed record DeviceSetting(string Key, string Group, string Label, Setti
     /// <summary>True when the meaning of the raw value is the driver's, not confirmed on the unit.</summary>
     public bool Unverified { get; init; }
 
+    /// <summary>
+    /// False for something that describes the unit as it is now rather than how it should be set up:
+    /// presets neither save it nor change it.
+    /// </summary>
+    public bool InPresets { get; init; } = true;
+
+    /// <summary>How to find the right value, when the label can't say it; otherwise empty.</summary>
+    public string Hint { get; init; } = "";
+
     private int Decimals => Scale >= 1 ? 0 : (int)Math.Ceiling(-Math.Log10(Scale) - 1e-9);
 
     /// <summary>The value in words: "on", "Bell", "+3.0 dB", "1200 Hz".</summary>

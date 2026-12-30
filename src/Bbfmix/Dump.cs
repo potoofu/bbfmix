@@ -113,6 +113,10 @@ internal static class Dump
             {
                 var line = $"    {setting.Key.PadRight(keyWidth)} {(setting.Label + (setting.Unverified ? " *" : "")).PadRight(labelWidth)} {setting.Format(raw),-12}";
                 Console.WriteLine(all ? $"{line} {setting.Range}" : line.TrimEnd());
+                if (all && setting.Hint.Length > 0)
+                {
+                    Console.WriteLine($"      {setting.Hint}");
+                }
             }
         }
     }

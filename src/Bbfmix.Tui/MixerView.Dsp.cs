@@ -91,7 +91,10 @@ internal sealed partial class MixerView
         }
 
         SetAttribute(Fg(Color.DarkGray));
-        AddStr(1, y + 2, Fit("Grey: the driver's default.  * what the value means is the driver's, not checked on the unit yet.", width - 2));
+        var note = settings[_dspIndex].Hint is { Length: > 0 } hint
+            ? hint
+            : "Grey: the driver's default.  * what the value means is the driver's, not checked on the unit yet.";
+        AddStr(1, y + 2, Fit(note, width - 2));
         SetAttribute(Fg(Color.Gray));
         AddStr(1, y + 3, Fit("↑↓ select  ← → change  PgUp PgDn big steps  Enter toggle / type a value  0 default  M R S D screens  ? help  q quit", width - 2));
     }

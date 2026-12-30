@@ -52,12 +52,12 @@ public static class ProPresets
         values[ProControls.ClockSource] = [preset.Device.Clock == ClockSource.Internal ? 0 : 1];
         values[ProControls.OpticalOutFormat] = [preset.Device.SpdifOptical ? 1 : 0];
 
-        foreach (var key in preset.Settings.Keys.Where(k => !ProSettings.All.Any(s => s.Key == k)))
+        foreach (var key in preset.Settings.Keys.Where(k => !ProSettings.All.Any(s => s.InPresets && s.Key == k)))
         {
             throw new MixerException($"The preset has a setting \"{key}\" that PC mode doesn't have");
         }
 
-        foreach (var setting in device.Settings)
+        foreach (var setting in device.Settings.Where(s => s.InPresets))
         {
             var raw = setting.Default;
             if (preset.Settings.TryGetValue(setting.Key, out var text) && !setting.TryParse(text, out raw))

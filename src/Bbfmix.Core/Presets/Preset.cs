@@ -136,6 +136,7 @@ public sealed record Preset
             Inputs = inputs,
             Mixes = mixes,
             Settings = model.Settings
+                .Where(setting => setting.InPresets)
                 .Select(setting => (setting, raw: model.GetSetting(setting)))
                 .Where(x => x.raw != x.setting.Default)
                 .ToDictionary(x => x.setting.Key, x => x.setting.Format(x.raw)),

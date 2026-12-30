@@ -360,7 +360,7 @@ internal static class Cli
     public static string SyncFileFor(IMixerBackend backend) => MixerDevices.IsFake(backend) ? Paths.FakeSyncFile : Paths.SyncFile;
 
     public static SyncStatus SyncStatusOf(IMixerBackend backend) =>
-        SyncStatus.Of(SyncMarker.Load(SyncFileFor(backend)), backend.CardId, backend.Instance);
+        SyncStatus.Of(SyncMarker.Load(SyncFileFor(backend)), backend.CardId, backend.Instance, MixerDevices.ModeOf(backend));
 
     public static IMixerBackend OpenBackend(ParseResult result) =>
         result.GetValue(_fakePcOption) ? MixerDevices.CreateFake(DeviceMode.Pro, Paths.FakePcMixerFile)
